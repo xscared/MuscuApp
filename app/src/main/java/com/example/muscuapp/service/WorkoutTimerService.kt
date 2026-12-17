@@ -29,6 +29,7 @@ class WorkoutTimerService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private var timerJob: Job? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     private var ringtone: Ringtone? = null
     private val CHANNEL_ID = "workout_timer_channel"
@@ -76,18 +77,26 @@ class WorkoutTimerService : Service() {
     private fun startTimer(seconds: Int) {
         stopTimer()
         clearAlarm()
+        acquireWakeLock(seconds)
+
+        val endTimeMillis = SystemClock.elapsedRealtime() + seconds * 1000L
 
         timerJob = serviceScope.launch {
             isTimerRunning.value = true
-            var timeLeft = seconds
-            while (timeLeft >= 0) {
+            while (true) {
+                val remainingMs = endTimeMillis - SystemClock.elapsedRealtime()
+                val timeLeft = if (remainingMs <= 0L) 0 else ((remainingMs + 999L) / 1000L).toInt()
+
                 currentTimerSeconds.intValue = timeLeft
                 updateNotification(timeLeft)
-                if (timeLeft == 0) break
-                delay(1000)
-                timeLeft--
+
+                if (timeLeft <= 0) break
+
+                val nextTickDelay = (remainingMs % 1000L).let { if (it == 0L) 1000L else it }
+                delay(nextTickDelay)
             }
             isTimerRunning.value = false
+            releaseWakeLock()
             playAlarm()
         }
     }
@@ -97,6 +106,27 @@ class WorkoutTimerService : Service() {
         timerJob = null
         isTimerRunning.value = false
         currentTimerSeconds.intValue = 0
+        releaseWakeLock()
+    }
+
+    private fun acquireWakeLock(durationSeconds: Int) {
+        releaseWakeLock()
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = powerManager.newWakeLock(
+            PowerManager.PARTIAL_WAKE_LOCK,
+            "MuscuApp::WorkoutTimerWakeLock"
+        ).apply {
+            acquire((durationSeconds + 15).coerceAtLeast(15) * 1000L)
+        }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let {
+            if (it.isHeld) {
+                it.release()
+            }
+        }
+        wakeLock = null
     }
 
     private fun updateNotification(timeLeft: Int) {
