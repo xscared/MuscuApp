@@ -454,6 +454,66 @@ class _CoquilleState extends State<Coquille> {
   void initState() {
     super.initState();
     _chargerProgrammePerso();
+    _chargerSeancesPerso();
+  }
+
+  /// Séances créées par Arsene, persistées en local.
+  Future<void> _chargerSeancesPerso() async {
+    final sp = await SharedPreferences.getInstance();
+    final brut = sp.getString('seances_perso');
+    if (brut == null) return;
+    try {
+      final liste = (jsonDecode(brut) as List).cast<Map<String, dynamic>>();
+      if (!mounted) return;
+      setState(() => seances.addAll([
+            for (final m in liste)
+              Seance(
+                m['titre'] as String,
+                DateTime.parse(m['date'] as String),
+                [
+                  for (final slug in (m['exercices'] as List).cast<String>())
+                    ExerciceSeance(parSlug(slug))
+                ],
+              ),
+          ]));
+    } catch (_) {}
+  }
+
+  Future<void> _sauverSeancesPerso() async {
+    final sp = await SharedPreferences.getInstance();
+    final perso = seances.where((x) => !programme.containsKey(x.titre));
+    await sp.setString(
+        'seances_perso',
+        jsonEncode([
+          for (final x in perso)
+            {
+              'titre': x.titre,
+              'date': x.date.toIso8601String(),
+              'exercices': [for (final e in x.exercices) e.def.slug],
+            }
+        ]));
+  }
+
+  /// Bouton « + Nouvelle séance » : création libre ou depuis un modèle.
+  Future<void> _nouvelleSeance() async {
+    final creee = await Navigator.push<Seance>(
+      context,
+      MaterialPageRoute(builder: (_) => const NouvelleSeance()),
+    );
+    if (creee != null && mounted) {
+      setState(() => seances.insert(0, creee));
+      await _sauverSeancesPerso();
+    }
+  }
+
+  Future<void> _demarrerSeance(Seance modele) async {
+    final seance = Seance(modele.titre, DateTime.now(),
+        [for (final e in modele.exercices) ExerciceSeance(e.def)]);
+    final finie = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => SeanceLive(seance: seance)),
+    );
+    if (finie == true && mounted) setState(() => seances.insert(0, seance));
   }
 
   /// Applique poids/reps personnels depuis le backup importé, si présent.
@@ -490,9 +550,13 @@ class _CoquilleState extends State<Coquille> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      Accueil(seances: seances, onDemarrer: _demarrer),
+      Accueil(
+          seances: seances,
+          onDemarrer: _demarrer,
+          onNouvelle: _nouvelleSeance,
+          onOuvrir: _demarrerSeance),
       const Bibliotheque(),
-      Calendrier(seances: seances),
+      Calendrier(seances: seances, onNouvelle: _nouvelleSeance),
       Stats(seances: seances),
       const Parametres(),
     ];
@@ -540,9 +604,16 @@ class _CoquilleState extends State<Coquille> {
 
 // ---------- Accueil ----------
 class Accueil extends StatelessWidget {
-  const Accueil({super.key, required this.seances, required this.onDemarrer});
+  const Accueil(
+      {super.key,
+      required this.seances,
+      required this.onDemarrer,
+      required this.onNouvelle,
+      required this.onOuvrir});
   final List<Seance> seances;
   final VoidCallback onDemarrer;
+  final VoidCallback onNouvelle;
+  final void Function(Seance) onOuvrir;
 
   @override
   Widget build(BuildContext context) {
@@ -628,12 +699,32 @@ class Accueil extends StatelessWidget {
             ),
           ],
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+          child: SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: OutlinedButton.icon(
+              onPressed: onNouvelle,
+              icon: const Icon(Icons.add, size: 20),
+              label: const Text('NOUVELLE SÉANCE'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: C.volt,
+                side: const BorderSide(color: C.volt, width: 1.4),
+                shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(4))),
+                textStyle: const TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: .4),
+              ),
+            ),
+          ),
+        ),
         const Padding(
           padding: EdgeInsets.fromLTRB(20, 28, 20, 6),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('TON PROGRAMME', style: _label),
+              Flexible(child: Text('TON PROGRAMME', style: _label)),
               Text('MAR · MER · VEN · SAM',
                   style: TextStyle(
                       color: C.volt,
@@ -654,7 +745,9 @@ class Accueil extends StatelessWidget {
       'JANV', 'FÉVR', 'MARS', 'AVR', 'MAI', 'JUIN',
       'JUIL', 'AOÛT', 'SEPT', 'OCT', 'NOV', 'DÉC'
     ];
-    return Container(
+    return InkWell(
+      onTap: () => onOuvrir(s),
+      child: Container(
       decoration: const BoxDecoration(
         border: Border(bottom: BorderSide(color: C.ligne)),
       ),
@@ -693,8 +786,190 @@ class Accueil extends StatelessWidget {
               ],
             ),
           ),
-          const Icon(Icons.arrow_forward, color: C.grisFonce, size: 18),
+          const Icon(Icons.play_arrow, color: C.volt, size: 22),
         ],
+      ),
+      ),
+    );
+  }
+}
+
+// ---------- Nouvelle séance ----------
+/// Création d'une séance : libre ou depuis un modèle (Haut 1, Bas 1…),
+/// nom, jour, exercices choisis dans la bibliothèque.
+class NouvelleSeance extends StatefulWidget {
+  const NouvelleSeance({super.key});
+  @override
+  State<NouvelleSeance> createState() => _NouvelleSeanceState();
+}
+
+class _NouvelleSeanceState extends State<NouvelleSeance> {
+  final _nom = TextEditingController();
+  String _source = 'Libre';
+  int _jour = DateTime.now().weekday; // 1 = lundi
+  final _choisis = <String>{};
+  String _categorie = 'Tout';
+
+  DateTime get _date {
+    final now = DateTime.now();
+    var delta = _jour - now.weekday;
+    if (delta < 0) delta += 7;
+    return DateTime(now.year, now.month, now.day + delta);
+  }
+
+  void _appliquerSource(String source) {
+    setState(() {
+      _source = source;
+      _choisis
+        ..clear()
+        ..addAll(programme[source] ?? const []);
+      if (source != 'Libre' && _nom.text.trim().isEmpty) _nom.text = source;
+    });
+  }
+
+  void _enregistrer() {
+    final titre = _nom.text.trim().isEmpty ? 'Séance libre' : _nom.text.trim();
+    Navigator.pop(
+        context,
+        Seance(titre, _date,
+            [for (final slug in _choisis) ExerciceSeance(parSlug(slug))]));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const jours = ['LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM', 'DIM'];
+    final categories = ['Tout', ...{for (final e in catalogue) e.categorie}];
+    final visibles = catalogue
+        .where((e) => _categorie == 'Tout' || e.categorie == _categorie)
+        .toList();
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: C.noir,
+        foregroundColor: C.blanc,
+        title: const Text('NOUVELLE SÉANCE',
+            style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5)),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
+        children: [
+          const Text('NOM DE LA SÉANCE', style: _label),
+          const SizedBox(height: 8),
+          TextField(
+            controller: _nom,
+            style: const TextStyle(color: C.blanc, fontSize: 17),
+            decoration: const InputDecoration(
+              hintText: 'Ex. Haut 3, Bras, Séance libre…',
+              hintStyle: TextStyle(color: C.grisFonce),
+              enabledBorder: OutlineInputBorder(
+                  borderSide: BorderSide(color: C.ligne)),
+              focusedBorder: OutlineInputBorder(
+                  borderSide: BorderSide(color: C.volt)),
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Text('PARTIR DE', style: _label),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final s in ['Libre', ...programme.keys])
+              ChoiceChip(
+                label: Text(s == 'Libre' ? 'Séance libre vide' : s),
+                selected: _source == s,
+                onSelected: (_) => _appliquerSource(s),
+                selectedColor: C.volt,
+                backgroundColor: C.surface,
+                labelStyle: TextStyle(
+                    color: _source == s ? C.noir : C.blanc,
+                    fontWeight: FontWeight.w700),
+                side: const BorderSide(color: C.ligne),
+              ),
+          ]),
+          const SizedBox(height: 24),
+          const Text('JOUR', style: _label),
+          const SizedBox(height: 10),
+          Row(children: [
+            for (var i = 1; i <= 7; i++)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: ChoiceChip(
+                    label: Text(jours[i - 1]),
+                    selected: _jour == i,
+                    onSelected: (_) => setState(() => _jour = i),
+                    selectedColor: C.volt,
+                    backgroundColor: C.surface,
+                    labelStyle: TextStyle(
+                        color: _jour == i ? C.noir : C.blanc,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12),
+                    side: const BorderSide(color: C.ligne),
+                    showCheckmark: false,
+                    visualDensity: VisualDensity.compact,
+                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    padding: EdgeInsets.zero,
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                  ),
+                ),
+              ),
+          ]),
+          const SizedBox(height: 24),
+          Text('EXERCICES · ${_choisis.length} CHOISI${_choisis.length > 1 ? 'S' : ''}',
+              style: _label),
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final cat in categories)
+              ChoiceChip(
+                label: Text(cat),
+                selected: _categorie == cat,
+                onSelected: (_) => setState(() => _categorie = cat),
+                selectedColor: C.blanc,
+                backgroundColor: C.surface,
+                labelStyle: TextStyle(
+                    color: _categorie == cat ? C.noir : C.blanc,
+                    fontWeight: FontWeight.w700),
+                side: const BorderSide(color: C.ligne),
+              ),
+          ]),
+          const SizedBox(height: 8),
+          for (final e in visibles)
+            CheckboxListTile(
+              value: _choisis.contains(e.slug),
+              onChanged: (v) => setState(
+                  () => v! ? _choisis.add(e.slug) : _choisis.remove(e.slug)),
+              activeColor: C.volt,
+              checkColor: C.noir,
+              contentPadding: EdgeInsets.zero,
+              secondary: Image.asset(e.photo,
+                  width: 52, height: 52, fit: BoxFit.cover),
+              title: Text(e.nom,
+                  style: const TextStyle(
+                      color: C.blanc, fontWeight: FontWeight.w700)),
+              subtitle: Text('${e.categorie} · ${e.muscles}',
+                  style: const TextStyle(color: C.gris, fontSize: 12)),
+            ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          child: SizedBox(
+            height: 54,
+            child: FilledButton(
+              onPressed: _choisis.isEmpty ? null : _enregistrer,
+              style: FilledButton.styleFrom(
+                backgroundColor: C.volt,
+                foregroundColor: C.noir,
+                disabledBackgroundColor: C.surface,
+                shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(4))),
+                textStyle: const TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w800),
+              ),
+              child: Text(_choisis.isEmpty
+                  ? 'CHOISIS AU MOINS 1 EXERCICE'
+                  : 'ENREGISTRER LA SÉANCE'),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1242,8 +1517,9 @@ class _SeanceLiveState extends State<SeanceLive> {
 
 // ---------- Calendrier ----------
 class Calendrier extends StatelessWidget {
-  const Calendrier({super.key, required this.seances});
+  const Calendrier({super.key, required this.seances, required this.onNouvelle});
   final List<Seance> seances;
+  final VoidCallback onNouvelle;
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
@@ -1270,6 +1546,24 @@ class Calendrier extends StatelessWidget {
         const SizedBox(height: 4),
         Text('${mois[now.month - 1]} ${now.year} · ${joursSeance.length} séances',
             style: const TextStyle(color: C.gris, fontSize: 13)),
+        const SizedBox(height: 18),
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: OutlinedButton.icon(
+            onPressed: onNouvelle,
+            icon: const Icon(Icons.add, size: 20),
+            label: const Text('NOUVELLE SÉANCE'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: C.volt,
+              side: const BorderSide(color: C.volt, width: 1.4),
+              shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(4))),
+              textStyle: const TextStyle(
+                  fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: .4),
+            ),
+          ),
+        ),
         const SizedBox(height: 26),
         Row(
           children: [
@@ -1308,6 +1602,23 @@ class Calendrier extends StatelessWidget {
             );
           },
         ),
+        const SizedBox(height: 28),
+        const Text('MES SÉANCES', style: _label),
+        const SizedBox(height: 6),
+        for (final s in seances)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(children: [
+              Expanded(
+                child: Text(s.titre.toUpperCase(),
+                    style: const TextStyle(
+                        color: C.blanc, fontWeight: FontWeight.w800)),
+              ),
+              Text(
+                  '${s.date.day}/${s.date.month} · ${s.exercices.length} ex.',
+                  style: const TextStyle(color: C.gris, fontSize: 13)),
+            ]),
+          ),
       ],
     );
   }
