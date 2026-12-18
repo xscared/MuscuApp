@@ -564,7 +564,7 @@ class _ChoixLangueState extends State<ChoixLangue> {
   Future<void> _choisir(String code) async {
     if (_selection != null) return;
     setState(() => _selection = code);
-    // Laisser voir le retour visuel (bouton volt) avant de basculer
+    // Laisser voir le retour visuel discret (coche volt) avant de basculer
     // vers l'accueil, sauf si les animations sont réduites.
     if (!reduireMotion(context)) {
       await Future<void>.delayed(const Duration(milliseconds: 380));
@@ -609,7 +609,7 @@ class _ChoixLangueState extends State<ChoixLangue> {
                 child: Text(tr('Choisis ta langue'),
                     style: const TextStyle(
                         color: C.blanc,
-                        fontSize: 40,
+                        fontSize: 32,
                         fontWeight: FontWeight.w900,
                         height: 1)),
               ),
@@ -619,55 +619,61 @@ class _ChoixLangueState extends State<ChoixLangue> {
                 child: Text('Choose your language · Elige tu idioma',
                     style: TextStyle(color: C.gris, fontSize: 14)),
               ),
-              const SizedBox(height: 28),
+              const SizedBox(height: 22),
+              // Langues discrètes (Arsene, 2026-12-18) : petites lignes
+              // sobres séparées par un filet, pas d'énormes boutons.
+              // Cible tactile 52 dp, cascade et sélection conservées.
               for (var i = 0; i < entrees.length; i++)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: EntreeAnimee(
-                    delaiMs: 260 + i * 70,
-                    dy: 16,
-                    child: AnimatedScale(
-                      scale: _selection == entrees[i].key ? 1.02 : 1,
-                      duration: reduireMotion(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 220),
-                      curve: Curves.easeOutCubic,
-                      child: SizedBox(
-                        width: double.infinity,
-                        height: 54,
-                        child: OutlinedButton(
-                          onPressed: () => _choisir(entrees[i].key),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor:
-                                _selection == entrees[i].key ? C.noir : C.blanc,
-                            backgroundColor: _selection == entrees[i].key
-                                ? C.volt
-                                : Colors.transparent,
-                            side: BorderSide(
-                                color: _selection == entrees[i].key
-                                    ? C.volt
-                                    : C.ligne),
-                            alignment: Alignment.centerLeft,
-                            padding: const EdgeInsets.symmetric(horizontal: 18),
-                            shape: const RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.all(Radius.circular(4))),
-                          ),
-                          child: Row(children: [
-                            Expanded(
-                              child: Text(entrees[i].value,
-                                  style: const TextStyle(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w800)),
-                            ),
-                            AnimatedOpacity(
-                              opacity: _selection == entrees[i].key ? 1 : 0,
-                              duration: const Duration(milliseconds: 200),
-                              child: const Icon(Icons.check,
-                                  size: 20, color: C.noir),
-                            ),
-                          ]),
+                EntreeAnimee(
+                  delaiMs: 260 + i * 70,
+                  dy: 12,
+                  child: Semantics(
+                    button: true,
+                    selected: _selection == entrees[i].key,
+                    label: entrees[i].value,
+                    child: InkWell(
+                      key: Key('premier-langue-${entrees[i].key}'),
+                      onTap: () => _choisir(entrees[i].key),
+                      child: Container(
+                        height: 52,
+                        decoration: const BoxDecoration(
+                          border: Border(bottom: BorderSide(color: C.ligne)),
                         ),
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        child: Row(children: [
+                          AnimatedDefaultTextStyle(
+                            duration: reduireMotion(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 220),
+                            curve: Curves.easeOutCubic,
+                            style: TextStyle(
+                              color: _selection == entrees[i].key
+                                  ? C.blanc
+                                  : C.gris,
+                              fontSize: 16,
+                              fontWeight: _selection == entrees[i].key
+                                  ? FontWeight.w800
+                                  : FontWeight.w600,
+                            ),
+                            child: Text(entrees[i].value),
+                          ),
+                          const Spacer(),
+                          Text(entrees[i].key.toUpperCase(),
+                              style: const TextStyle(
+                                  color: C.grisFonce,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  letterSpacing: 1.4)),
+                          const SizedBox(width: 10),
+                          AnimatedOpacity(
+                            opacity: _selection == entrees[i].key ? 1 : 0,
+                            duration: reduireMotion(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 200),
+                            child: const Icon(Icons.check,
+                                size: 18, color: C.volt),
+                          ),
+                        ]),
                       ),
                     ),
                   ),
@@ -1065,9 +1071,33 @@ class Seance {
               .fold(0.0, (a, x) => a + x.reps * x.poids));
 }
 
+/// Séance prévue un jour donné, null si repos.
+String? seanceDuJour(DateTime jour) => joursPreferes[jour.weekday];
+
+/// Petite icône engrenage discrète (Arsene, 2026-12-18) : les réglages
+/// vivent en haut des écrans, plus en bas à droite. Cible 48 dp.
+class BoutonReglages extends StatelessWidget {
+  const BoutonReglages({super.key, required this.onPressed});
+  final VoidCallback onPressed;
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      key: const Key('ouvrir-reglages'),
+      onPressed: onPressed,
+      tooltip: tr('Ouvrir les réglages'),
+      icon: const Icon(Icons.settings_outlined, size: 20, color: C.gris),
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      padding: EdgeInsets.zero,
+      visualDensity: VisualDensity.compact,
+    );
+  }
+}
+
 // ---------- Coquille ----------
 class Coquille extends StatefulWidget {
-  const Coquille({super.key});
+  const Coquille({super.key, this.maintenant});
+  // Injecté par les tests (séance du jour / jour de repos).
+  final DateTime? maintenant;
   @override
   State<Coquille> createState() => _CoquilleState();
 }
@@ -1385,15 +1415,16 @@ class _CoquilleState extends State<Coquille> {
           onOuvrir: _demarrerSeance,
           onLancerSuggestion: _lancerSuggestion,
           onAjouterSuggestion: _ajouterSuggestion,
-          onProgrammes: _ouvrirProgrammes),
-      const Bibliotheque(),
+          onProgrammes: _ouvrirProgrammes,
+          onReglages: _ouvrirReglages),
+      Bibliotheque(onReglages: _ouvrirReglages),
       Calendrier(
           seances: seances,
           onNouvelle: _nouvelleSeance,
           onLancerSuggestion: _lancerSuggestion,
-          onAjouterSuggestion: _ajouterSuggestion),
-      Stats(seances: seances),
-      const Parametres(),
+          onAjouterSuggestion: _ajouterSuggestion,
+          onReglages: _ouvrirReglages),
+      Stats(seances: seances, onReglages: _ouvrirReglages),
     ];
     return Scaffold(
       body: SafeArea(
@@ -1417,46 +1448,189 @@ class _CoquilleState extends State<Coquille> {
               key: ValueKey('onglet-$onglet'), child: pages[onglet]),
         ),
       ),
-      bottomNavigationBar: DecoratedBox(
-        decoration: const BoxDecoration(
-          border: Border(top: BorderSide(color: C.ligne)),
-        ),
-        child: NavigationBar(
-          selectedIndex: onglet,
-          onDestinationSelected: (i) => setState(() => onglet = i),
-          destinations: [
-            _dest(Icons.home_outlined, Icons.home, 'Accueil', 0),
-            _dest(Icons.list_alt_outlined, Icons.list_alt, 'Exercices', 1),
-            _dest(Icons.calendar_today_outlined, Icons.calendar_today,
-                'Calendrier', 2),
-            _dest(Icons.bar_chart_outlined, Icons.bar_chart, 'Stats', 3),
-            _dest(Icons.settings_outlined, Icons.settings, 'Réglages', 4),
-          ],
+      // Navigation basse (Arsene, 2026-12-18) : Accueil, Exercices |
+      // COMMENCER (bouton principal volt surélevé, au centre) |
+      // Calendrier, Stats. Plus de Réglages en bas à droite : ils
+      // sont en haut (engrenage discret), le centre n'est plus
+      // déstabilisé.
+      // Bouton principal encastré au centre, surélevé au-dessus de
+      // la barre (FAB docké avec encoche).
+      floatingActionButton: _boutonCommencer(),
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
+      bottomNavigationBar: BottomAppBar(
+        color: C.noir,
+        elevation: 0,
+        height: 68,
+        padding: EdgeInsets.zero,
+        shape: const CircularNotchedRectangle(),
+        notchMargin: 6,
+        child: Row(children: [
+          _onglet(Icons.home_outlined, Icons.home, 'Accueil', 0),
+          _onglet(Icons.list_alt_outlined, Icons.list_alt, 'Exercices', 1),
+          // Emplacement du bouton central + son libellé sous l'encoche.
+          SizedBox(
+            width: 76,
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 7),
+                child: Text(tr('COMMENCER'),
+                    maxLines: 1,
+                    style: const TextStyle(
+                        color: C.volt,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: .6)),
+              ),
+            ),
+          ),
+          _onglet(Icons.calendar_today_outlined, Icons.calendar_today,
+              'Calendrier', 2),
+          _onglet(Icons.bar_chart_outlined, Icons.bar_chart, 'Stats', 3),
+        ]),
+      ),
+    );
+  }
+
+  Widget _onglet(IconData off, IconData on, String label, int i) {
+    final actif = onglet == i;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: actif,
+        label: tr(label),
+        child: InkWell(
+          key: Key('nav-$label'),
+          onTap: () => setState(() => onglet = i),
+          child: SizedBox(
+            height: 68,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AnimatedScale(
+                  scale: actif ? 1.12 : 1,
+                  duration: reduireMotion(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 220),
+                  curve: Curves.easeOutCubic,
+                  child: Icon(actif ? on : off,
+                      size: 23, color: actif ? C.volt : C.grisFonce),
+                ),
+                const SizedBox(height: 4),
+                Text(tr(label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: actif ? C.blanc : C.grisFonce,
+                        fontSize: 11,
+                        fontWeight: actif ? FontWeight.w700 : FontWeight.w600)),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
-  NavigationDestination _dest(IconData off, IconData on, String label, int i) {
-    return NavigationDestination(
-      icon: AnimatedScale(
-        scale: onglet == i ? 1.12 : 1,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        child: Icon(off, color: C.grisFonce),
+  /// Bouton principal central : lance la séance du jour, ou ouvre
+  /// un choix sobre les jours de repos.
+  Widget _boutonCommencer() {
+    final repos = seanceDuJour(widget.maintenant ?? DateTime.now()) == null;
+    return Semantics(
+      button: true,
+      label: tr(repos ? 'Choisis une séance' : 'COMMENCER LA SÉANCE'),
+      child: SizedBox(
+        width: 58,
+        height: 58,
+        child: FloatingActionButton(
+          key: const Key('nav-commencer'),
+          heroTag:
+              null, // pas de Hero : évite les doublons au changement de langue
+          onPressed: _demarrerCentre,
+          tooltip: tr(repos ? 'Choisis une séance' : 'COMMENCER LA SÉANCE'),
+          backgroundColor: C.volt,
+          foregroundColor: C.noir,
+          elevation: 4,
+          shape: const CircleBorder(),
+          child: const Icon(Icons.play_arrow, size: 30),
+        ),
       ),
-      selectedIcon: AnimatedScale(
-        scale: 1.12,
-        duration: const Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        child: Icon(on, color: C.volt),
-      ),
-      label: tr(label),
     );
+  }
+
+  Future<void> _ouvrirReglages() async {
+    await Navigator.push(
+      context,
+      RouteMuscu(builder: (_) => const Parametres()),
+    );
+    if (mounted) setState(() {});
+  }
+
+  /// Centre : séance du jour si prévue, sinon feuille de choix
+  /// (programme Haut/Bas ou nouvelle séance).
+  Future<void> _demarrerCentre() async {
+    final titre = seanceDuJour(widget.maintenant ?? DateTime.now());
+    if (titre != null) {
+      await _demarrer();
+      return;
+    }
+    final choix = await showModalBottomSheet<String>(
+      context: context,
+      sheetAnimationStyle: styleFeuille,
+      backgroundColor: C.surface,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(tr('REPOS AUJOURD’HUI'), style: _label),
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(tr('Choisis une séance'),
+                  style: const TextStyle(
+                      color: C.blanc,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w900)),
+            ),
+            const SizedBox(height: 10),
+            for (final t in programme.keys)
+              ListTile(
+                key: Key('centre-seance-$t'),
+                contentPadding: EdgeInsets.zero,
+                minTileHeight: 52,
+                title: Text(tr(t),
+                    style: const TextStyle(
+                        color: C.blanc, fontWeight: FontWeight.w800)),
+                trailing: const Icon(Icons.play_arrow, color: C.volt, size: 20),
+                onTap: () => Navigator.pop(context, t),
+              ),
+            ListTile(
+              key: const Key('centre-nouvelle-seance'),
+              contentPadding: EdgeInsets.zero,
+              minTileHeight: 52,
+              title: Text(tr('NOUVELLE SÉANCE'),
+                  style: const TextStyle(
+                      color: C.volt, fontWeight: FontWeight.w800)),
+              trailing: const Icon(Icons.add, color: C.volt, size: 20),
+              onTap: () => Navigator.pop(context, '__nouvelle__'),
+            ),
+          ]),
+        ),
+      ),
+    );
+    if (choix == null || !mounted) return;
+    if (choix == '__nouvelle__') {
+      await _nouvelleSeance();
+    } else {
+      await _demarrerSeance(seanceProgramme(choix));
+    }
   }
 
   Future<void> _demarrer() async {
-    final titre = joursPreferes[DateTime.now().weekday] ?? 'Haut 1';
+    final titre = seanceDuJour(widget.maintenant ?? DateTime.now()) ?? 'Haut 1';
     final seance = seanceProgramme(titre);
     final finie = await Navigator.push<bool>(
       context,
@@ -1476,7 +1650,8 @@ class Accueil extends StatelessWidget {
       required this.onOuvrir,
       required this.onLancerSuggestion,
       required this.onAjouterSuggestion,
-      required this.onProgrammes});
+      required this.onProgrammes,
+      required this.onReglages});
   final List<Seance> seances;
   final VoidCallback onDemarrer;
   final VoidCallback onNouvelle;
@@ -1484,25 +1659,27 @@ class Accueil extends StatelessWidget {
   final void Function(SuggestionSeance) onLancerSuggestion;
   final void Function(SuggestionSeance) onAjouterSuggestion;
   final VoidCallback onProgrammes;
+  final VoidCallback onReglages;
 
   @override
   Widget build(BuildContext context) {
     return ListView(
       padding: EdgeInsets.zero,
       children: [
-        // Barre supérieure sobre, façon Nike : wordmark + prénom.
+        // Barre supérieure sobre : wordmark + prénom + engrenage discret.
         Padding(
-          padding: EdgeInsets.fromLTRB(20, 18, 20, 14),
+          padding: const EdgeInsets.fromLTRB(20, 8, 8, 4),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(tr('MUSCU'),
-                  style: TextStyle(
+                  style: const TextStyle(
                       color: C.blanc,
                       fontSize: 17,
                       fontWeight: FontWeight.w900,
                       letterSpacing: 2)),
+              const Spacer(),
               Text(tr('ARSENE'), style: _label),
+              BoutonReglages(onPressed: onReglages),
             ],
           ),
         ),
@@ -2168,7 +2345,8 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
 
 // ---------- Bibliothèque ----------
 class Bibliotheque extends StatefulWidget {
-  const Bibliotheque({super.key});
+  const Bibliotheque({super.key, required this.onReglages});
+  final VoidCallback onReglages;
   @override
   State<Bibliotheque> createState() => _BibliothequeState();
 }
@@ -2195,13 +2373,18 @@ class _BibliothequeState extends State<Bibliotheque> {
       padding: EdgeInsets.zero,
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(20, 22, 20, 4),
-          child: Text(tr('EXERCICES'),
-              style: TextStyle(
-                  color: C.blanc,
-                  fontSize: 32,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: -.5)),
+          padding: const EdgeInsets.fromLTRB(20, 14, 8, 4),
+          child: Row(children: [
+            Expanded(
+              child: Text(tr('EXERCICES'),
+                  style: const TextStyle(
+                      color: C.blanc,
+                      fontSize: 32,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -.5)),
+            ),
+            BoutonReglages(onPressed: widget.onReglages),
+          ]),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
@@ -2737,9 +2920,11 @@ class Calendrier extends StatelessWidget {
       required this.seances,
       required this.onNouvelle,
       required this.onLancerSuggestion,
-      required this.onAjouterSuggestion});
+      required this.onAjouterSuggestion,
+      required this.onReglages});
   final List<Seance> seances;
   final VoidCallback onNouvelle;
+  final VoidCallback onReglages;
   final void Function(SuggestionSeance) onLancerSuggestion;
   final void Function(SuggestionSeance) onAjouterSuggestion;
   @override
@@ -2767,14 +2952,22 @@ class Calendrier extends StatelessWidget {
         .map((s) => s.date.day)
         .toSet();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
       children: [
-        Text(tr('CALENDRIER'),
-            style: TextStyle(
-                color: C.blanc,
-                fontSize: 32,
-                fontWeight: FontWeight.w900,
-                letterSpacing: -.5)),
+        Row(children: [
+          Expanded(
+            child: Text(tr('CALENDRIER'),
+                style: const TextStyle(
+                    color: C.blanc,
+                    fontSize: 32,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -.5)),
+          ),
+          // Engrenage discret, aligné à droite sans encombrer.
+          Transform.translate(
+              offset: const Offset(12, 0),
+              child: BoutonReglages(onPressed: onReglages)),
+        ]),
         const SizedBox(height: 4),
         Text(
             tr('${mois[now.month - 1]} ${now.year} · ${joursSeance.length} séances'),
@@ -2882,8 +3075,9 @@ class Calendrier extends StatelessWidget {
 
 // ---------- Stats ----------
 class Stats extends StatelessWidget {
-  const Stats({super.key, required this.seances});
+  const Stats({super.key, required this.seances, required this.onReglages});
   final List<Seance> seances;
+  final VoidCallback onReglages;
   @override
   Widget build(BuildContext context) {
     final parCategorie = <String, int>{};
@@ -2896,14 +3090,21 @@ class Stats extends StatelessWidget {
     final maxV = parCategorie.values.fold(1, math.max);
     final minutes = seances.fold(0, (a, s) => a + s.dureeMin);
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
       children: [
-        Text(tr('STATS'),
-            style: TextStyle(
-                color: C.blanc,
-                fontSize: 32,
-                fontWeight: FontWeight.w900,
-                letterSpacing: -.5)),
+        Row(children: [
+          Expanded(
+            child: Text(tr('STATS'),
+                style: const TextStyle(
+                    color: C.blanc,
+                    fontSize: 32,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -.5)),
+          ),
+          Transform.translate(
+              offset: const Offset(12, 0),
+              child: BoutonReglages(onPressed: onReglages)),
+        ]),
         const SizedBox(height: 26),
         Row(
           children: [
@@ -2968,7 +3169,7 @@ class Stats extends StatelessWidget {
       );
 }
 
-// ---------- Paramètres timer de repos ----------
+// ---------- Réglages (page depuis l'engrenage en haut) ----------
 class Parametres extends StatefulWidget {
   const Parametres({super.key});
   @override
@@ -2980,6 +3181,7 @@ class _ParametresState extends State<Parametres> {
       String titre, String sousTitre, int valeur, ValueChanged<int> onChange) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+      minTileHeight: 56,
       title: Text(tr(titre),
           style: const TextStyle(
               color: C.blanc, fontSize: 16, fontWeight: FontWeight.w700)),
@@ -3001,68 +3203,143 @@ class _ParametresState extends State<Parametres> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(0, 22, 0, 32),
-      children: [
-        Padding(
-          padding: EdgeInsets.symmetric(horizontal: 20),
-          child: Text(tr('RÉGLAGES'),
-              style: TextStyle(
-                  color: C.blanc, fontSize: 32, fontWeight: FontWeight.w900)),
-        ),
-        const SizedBox(height: 22),
-        Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Text(tr('LANGUE'), style: _label)),
-        const SizedBox(height: 10),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: Wrap(spacing: 8, runSpacing: 8, children: [
+  /// Sélecteur de langue sobre : feuille basse, lignes discrètes
+  /// avec coche sur la langue courante (Arsene, 2026-12-18).
+  Future<void> _choisirLangue() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      sheetAnimationStyle: styleFeuille,
+      backgroundColor: C.surface,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(tr('LANGUE'), style: _label),
+            ),
+            const SizedBox(height: 8),
             for (final e in Langue.disponibles.entries)
-              ChoiceChip(
-                key: Key('langue-${e.key}'),
-                label: Text(e.value),
+              Semantics(
+                button: true,
                 selected: Langue.code.value == e.key,
-                onSelected: (_) async {
-                  await Langue.choisir(e.key);
-                  if (mounted) setState(() {});
-                },
-                selectedColor: C.volt,
-                backgroundColor: C.surface,
-                labelStyle: TextStyle(
-                    color: Langue.code.value == e.key ? C.noir : C.blanc,
-                    fontWeight: FontWeight.w700),
-                side: const BorderSide(color: C.ligne),
+                label: e.value,
+                child: ListTile(
+                  key: Key('langue-${e.key}'),
+                  contentPadding: EdgeInsets.zero,
+                  minTileHeight: 52,
+                  title: Text(e.value,
+                      style: TextStyle(
+                          color: Langue.code.value == e.key ? C.blanc : C.gris,
+                          fontSize: 16,
+                          fontWeight: Langue.code.value == e.key
+                              ? FontWeight.w800
+                              : FontWeight.w600)),
+                  trailing: Langue.code.value == e.key
+                      ? const Icon(Icons.check, size: 18, color: C.volt)
+                      : Text(e.key.toUpperCase(),
+                          style: const TextStyle(
+                              color: C.grisFonce,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 1.4)),
+                  onTap: () async {
+                    await Langue.choisir(e.key);
+                    if (context.mounted) Navigator.pop(context);
+                  },
+                ),
               ),
           ]),
         ),
-        const SizedBox(height: 26),
-        Padding(
-            padding: EdgeInsets.symmetric(horizontal: 20),
-            child: Text(tr('TIMER DE REPOS'), style: _label)),
-        const SizedBox(height: 8),
-        _ligne(
-            'Temps par défaut',
-            'Lancé quand tu termines une série (1:30 d\'origine)',
-            ReglagesRepos.defaut,
-            (v) => ReglagesRepos.defaut = v),
-        const Divider(),
-        for (var i = 0; i < ReglagesRepos.presets.length; i++)
-          _ligne('Preset ${i + 1}', 'Bouton rapide pendant la séance',
-              ReglagesRepos.presets[i], (v) => ReglagesRepos.presets[i] = v),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
-          child: Text(
-              tr('Dès que tu lances un repos, le chrono passe '
-                  'automatiquement en bulle flottante. En arrière-plan sur '
-                  'Android, il reste visible en notification avec compte à '
-                  'rebours. Autorise les notifications quand l\'app le '
-                  'demande.'),
-              style: TextStyle(color: C.gris, fontSize: 13, height: 1.45)),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(0, 8, 0, 32),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 20, 0),
+              child: Row(children: [
+                IconButton(
+                  key: const Key('retour-reglages'),
+                  onPressed: () => Navigator.pop(context),
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  icon: const Icon(Icons.arrow_back, color: C.blanc),
+                  constraints:
+                      const BoxConstraints(minWidth: 48, minHeight: 48),
+                ),
+                Expanded(
+                  child: Text(tr('RÉGLAGES'),
+                      style: const TextStyle(
+                          color: C.blanc,
+                          fontSize: 32,
+                          fontWeight: FontWeight.w900)),
+                ),
+              ]),
+            ),
+            const SizedBox(height: 14),
+            // Langue discrète : une seule ligne « Langue — Français › »,
+            // le choix se fait dans la feuille basse ci-dessus.
+            Semantics(
+              button: true,
+              label:
+                  '${tr('Langue')} — ${Langue.disponibles[Langue.code.value]}',
+              child: ListTile(
+                key: const Key('ligne-langue'),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                minTileHeight: 56,
+                title: Text(tr('Langue'),
+                    style: const TextStyle(
+                        color: C.blanc,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700)),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(Langue.disponibles[Langue.code.value] ?? '',
+                      style: const TextStyle(color: C.gris, fontSize: 15)),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.chevron_right, size: 20, color: C.grisFonce),
+                ]),
+                onTap: _choisirLangue,
+              ),
+            ),
+            const Divider(indent: 20, endIndent: 20),
+            const SizedBox(height: 18),
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Text(tr('TIMER DE REPOS'), style: _label)),
+            const SizedBox(height: 8),
+            _ligne(
+                'Temps par défaut',
+                'Lancé quand tu termines une série (1:30 d\'origine)',
+                ReglagesRepos.defaut,
+                (v) => ReglagesRepos.defaut = v),
+            const Divider(),
+            for (var i = 0; i < ReglagesRepos.presets.length; i++)
+              _ligne(
+                  'Preset ${i + 1}',
+                  'Bouton rapide pendant la séance',
+                  ReglagesRepos.presets[i],
+                  (v) => ReglagesRepos.presets[i] = v),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
+              child: Text(
+                  tr('Dès que tu lances un repos, le chrono passe '
+                      'automatiquement en bulle flottante. En arrière-plan sur '
+                      'Android, il reste visible en notification avec compte à '
+                      'rebours. Autorise les notifications quand l\'app le '
+                      'demande.'),
+                  style: const TextStyle(
+                      color: C.gris, fontSize: 13, height: 1.45)),
+            ),
+          ],
         ),
-      ],
+      ),
     );
   }
 }

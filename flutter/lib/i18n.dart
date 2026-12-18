@@ -389,6 +389,14 @@ final _traductions = <String, Map<String, String>>{
   'LANGUE': _t('LANGUAGE', 'IDIOMA', 'SPRACHE', 'LINGUA'),
   'Choisis ta langue': _t('Choose your language', 'Elige tu idioma',
       'Wähle deine Sprache', 'Scegli la tua lingua'),
+  // Navigation centrale + réglages discrets (2026-12-18)
+  'COMMENCER': _t('START', 'EMPEZAR', 'STARTEN', 'INIZIA'),
+  'REPOS AUJOURD’HUI':
+      _t('REST TODAY', 'DESCANSO HOY', 'HEUTE PAUSE', 'RIPOSO OGGI'),
+  'Choisis une séance': _t('Pick a workout', 'Elige una sesión',
+      'Wähle ein Training', 'Scegli un allenamento'),
+  'Ouvrir les réglages': _t('Open settings', 'Abrir ajustes',
+      'Einstellungen öffnen', 'Apri impostazioni'),
   // Accueil
   'AUJOURD’HUI': _t('TODAY', 'HOY', 'HEUTE', 'OGGI'),
   'COMMENCER LA SÉANCE': _t('START WORKOUT', 'EMPEZAR LA SESIÓN',

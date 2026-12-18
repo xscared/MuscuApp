@@ -7,9 +7,120 @@ void main() {
   testWidgets('affiche accueil et navigation', (tester) async {
     await tester.pumpWidget(const MuscuApp());
     expect(find.textContaining('HAUT'), findsWidgets);
+    expect(find.text('Accueil'), findsOneWidget);
     expect(find.text('Exercices'), findsOneWidget);
     expect(find.text('Calendrier'), findsOneWidget);
     expect(find.text('Stats'), findsOneWidget);
+    // Centre = Commencer proéminent, plus de Réglages en bas à droite.
+    expect(find.text('COMMENCER'), findsOneWidget);
+    expect(find.byKey(const Key('nav-commencer')), findsOneWidget);
+    expect(find.text('Réglages'), findsNothing);
+    expect(find.byType(NavigationBar), findsNothing);
+    // Réglages discrets en haut de l'accueil (engrenage).
+    expect(find.byKey(const Key('ouvrir-reglages')), findsOneWidget);
+    expect(find.byIcon(Icons.settings_outlined), findsOneWidget);
+  });
+
+  testWidgets('nav centrale: lance la séance du jour (vendredi Haut 2)',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+        home: Coquille(maintenant: DateTime(2026, 12, 18)))); // vendredi
+    await tester.pumpAndSettle();
+    // Bouton central surélevé par rapport aux onglets voisins.
+    final centre = tester.getCenter(find.byKey(const Key('nav-commencer')));
+    final accueil = tester.getCenter(find.byKey(const Key('nav-Accueil')));
+    final stats = tester.getCenter(find.byKey(const Key('nav-Stats')));
+    expect(centre.dx, greaterThan(accueil.dx));
+    expect(centre.dx, lessThan(stats.dx));
+    await tester.tap(find.byKey(const Key('nav-commencer')));
+    await tester.pumpAndSettle();
+    expect(find.text('HAUT 2'), findsOneWidget);
+    expect(find.text('TERMINER'), findsOneWidget);
+  });
+
+  testWidgets('nav centrale jour de repos: choix sobre puis lancement',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    expect(seanceDuJour(DateTime(2026, 12, 14)), isNull); // lundi = repos
+    expect(seanceDuJour(DateTime(2026, 12, 18)), 'Haut 2');
+    await tester.pumpWidget(
+        MaterialApp(home: Coquille(maintenant: DateTime(2026, 12, 14))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-commencer')));
+    await tester.pumpAndSettle();
+    expect(find.text('REPOS AUJOURD’HUI'), findsOneWidget);
+    expect(find.text('Choisis une séance'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('centre-seance-Haut 1')));
+    await tester.pumpAndSettle();
+    expect(find.text('HAUT 1'), findsOneWidget);
+    expect(find.text('TERMINER'), findsOneWidget);
+  });
+
+  testWidgets('réglages depuis le haut, langue via ligne discrète + feuille',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() => Langue.code.value = 'fr');
+    Langue.code.value = 'fr';
+    await tester.pumpWidget(const MuscuApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ouvrir-reglages')));
+    await tester.pumpAndSettle();
+    expect(find.text('RÉGLAGES'), findsOneWidget);
+    // Une seule ligne discrète, aucun gros bouton/chip de langue.
+    expect(find.byKey(const Key('ligne-langue')), findsOneWidget);
+    expect(find.text('Langue'), findsOneWidget);
+    expect(find.text('Français'), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNothing);
+    expect(find.text('English'), findsNothing);
+    await tester.tap(find.byKey(const Key('ligne-langue')));
+    await tester.pumpAndSettle();
+    // Feuille basse sobre avec coche sur la langue courante.
+    expect(find.byKey(const Key('langue-fr')), findsOneWidget);
+    expect(find.byKey(const Key('langue-en')), findsOneWidget);
+    expect(find.byIcon(Icons.check), findsOneWidget);
+    await tester.tap(find.byKey(const Key('langue-en')));
+    await tester.pumpAndSettle();
+    expect(Langue.code.value, 'en');
+    expect(find.text('SETTINGS'), findsOneWidget);
+    expect(find.text('Language'), findsOneWidget);
+    expect(find.text('English'), findsOneWidget);
+    final sp = await SharedPreferences.getInstance();
+    expect(sp.getString('langue'), 'en');
+    await tester.tap(find.byKey(const Key('retour-reglages')));
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('START'), findsWidgets); // nav centrale + suggestions
+    expect(find.text('Settings'), findsNothing);
+  });
+
+  testWidgets('engrenage discret aussi sur Exercices/Calendrier/Stats',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MuscuApp());
+    await tester.pumpAndSettle();
+    for (final onglet in ['Exercices', 'Calendrier', 'Stats']) {
+      await tester.tap(find.byKey(Key('nav-$onglet')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('ouvrir-reglages')), findsOneWidget,
+          reason: onglet);
+      expect(find.text('COMMENCER'), findsOneWidget, reason: onglet);
+    }
+    await tester.tap(find.byKey(const Key('ouvrir-reglages')));
+    await tester.pumpAndSettle();
+    expect(find.text('RÉGLAGES'), findsOneWidget);
   });
 
   testWidgets('bouton Nouvelle séance visible et création libre',
@@ -206,7 +317,9 @@ void main() {
     expect(find.text('NUEVA SESIÓN'), findsOneWidget);
   });
 
-  test('i18n complète: aucun fragment français hors FR (packs, suggestions, dialogues)', () {
+  test(
+      'i18n complète: aucun fragment français hors FR (packs, suggestions, dialogues)',
+      () {
     addTearDown(() => Langue.code.value = 'fr');
     // Marqueurs français qui ne doivent jamais survivre hors FR.
     final marqueurs = RegExp(
@@ -214,9 +327,15 @@ void main() {
         caseSensitive: false);
     final sources = <String>[
       for (final pack in packsProgrammes) ...[
-        pack.titre, pack.description, pack.lieu, pack.type, pack.niveau,
+        pack.titre,
+        pack.description,
+        pack.lieu,
+        pack.type,
+        pack.niveau,
         for (final sp in pack.seances) ...[
-          sp.seance.titre, sp.seance.muscles, sp.seance.niveau,
+          sp.seance.titre,
+          sp.seance.muscles,
+          sp.seance.niveau,
         ],
       ],
       for (final sug in suggestions) ...[sug.titre, sug.muscles, sug.niveau],
@@ -250,13 +369,16 @@ void main() {
       'MUSCLES CIBLÉS', 'DÉMONSTRATION', 'EXÉCUTION', 'ARRÊTER', 'REPOS',
       'VOIR LES SUGGESTIONS', 'SÉANCES', 'MINUTES',
       'Ex. Haut 3, Bras, Séance libre…',
+      'COMMENCER', 'REPOS AUJOURD’HUI', 'Choisis une séance',
+      'Ouvrir les réglages', 'Langue', 'Réglages',
     ];
     for (final langue in ['en', 'es', 'de', 'it']) {
       Langue.code.value = langue;
       for (final src in sources) {
         final out = tr(src);
         expect(marqueurs.hasMatch(out), isFalse,
-            reason: '[$langue] fragment français dans « $out » (source: « $src »)');
+            reason:
+                '[$langue] fragment français dans « $out » (source: « $src »)');
       }
     }
   });
@@ -276,8 +398,7 @@ void main() {
     await tester.tap(find.byKey(const Key('ouvrir-programmes')));
     await tester.pumpAndSettle();
     expect(find.text('FULL WEEKLY PACKS'), findsOneWidget);
-    expect(find.textContaining('Push / Pull / Legs once a week'),
-        findsWidgets);
+    expect(find.textContaining('Push / Pull / Legs once a week'), findsWidgets);
     expect(find.textContaining('semaine'), findsNothing);
     await tester.tap(find.byKey(const Key('pack-ppl-3')));
     await tester.pumpAndSettle();
@@ -302,6 +423,16 @@ void main() {
     // Entrées en cascade présentes dès la première frame.
     expect(find.byType(EntreeAnimee), findsWidgets);
     expect(find.text('Choisis ta langue'), findsOneWidget);
+    // Discret : petites lignes sobres, aucun énorme bouton.
+    expect(find.byType(OutlinedButton), findsNothing);
+    expect(find.byType(FilledButton), findsNothing);
+    expect(find.byType(ChoiceChip), findsNothing);
+    for (final code in ['fr', 'en', 'es', 'de', 'it']) {
+      final ligne = find.byKey(Key('premier-langue-$code'));
+      expect(ligne, findsOneWidget, reason: code);
+      final taille = tester.getSize(ligne);
+      expect(taille.height, inInclusiveRange(48, 56), reason: code);
+    }
     await tester.pump(const Duration(milliseconds: 900));
     await tester.tap(find.text('English'));
     await tester.pump(const Duration(milliseconds: 200));
