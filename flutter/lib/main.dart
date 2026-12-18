@@ -1,10 +1,16 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show rootBundle, HapticFeedback;
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
-void main() => runApp(const MuscuApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  await ReglagesRepos.charger();
+  runApp(const MuscuApp());
+}
 
 /// Design system MuscuApp — éditorial sportif noir/blanc/volt.
 /// Visuels: silhouettes pictogramme technique sans visage
@@ -25,6 +31,160 @@ const _label = TextStyle(
   fontWeight: FontWeight.w700,
   letterSpacing: 1.6,
 );
+
+String fmtDuree(int sec) => '${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}';
+
+/// Réglages du timer de repos, persistés (shared_preferences).
+class ReglagesRepos {
+  static int defaut = 90; // 1:30 par défaut, modifiable en paramètres
+  static List<int> presets = [60, 120, 180]; // 1:00, 2:00, 3:00 modifiables
+  static Future<void> charger() async {
+    final sp = await SharedPreferences.getInstance();
+    defaut = sp.getInt('repos_defaut') ?? 90;
+    presets = (sp.getStringList('repos_presets') ?? ['60', '120', '180'])
+        .map(int.parse).toList();
+  }
+  static Future<void> sauver() async {
+    final sp = await SharedPreferences.getInstance();
+    await sp.setInt('repos_defaut', defaut);
+    await sp.setStringList(
+        'repos_presets', presets.map((e) => '$e').toList());
+  }
+}
+
+/// Timer global par horodatage : juste même app en arrière-plan.
+/// Sur Android : notification persistante avec compte à rebours
+/// (chronomètre système) + vibration à la fin. La vraie bulle système
+/// Android demande la permission « afficher par-dessus les autres applis »
+/// (SYSTEM_ALERT_WINDOW, déclarée) ; à défaut, la notification reste
+/// visible et la bulle flottante s'affiche dans l'app.
+class TimerRepos {
+  static final fin = ValueNotifier<DateTime?>(null);
+  static int total = 90;
+  static Timer? _tick;
+  static final _notifs = FlutterLocalNotificationsPlugin();
+  static bool _init = false;
+  static int get restant => fin.value == null
+      ? 0
+      : math.max(0, fin.value!.difference(DateTime.now()).inSeconds);
+  static Future<void> _initNotifs() async {
+    if (_init) return;
+    _init = true;
+    try {
+      await _notifs.initialize(const InitializationSettings(
+          android: AndroidInitializationSettings('@mipmap/ic_launcher')));
+      await _notifs
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>()
+          ?.requestNotificationsPermission();
+    } catch (_) {}
+  }
+  static Future<void> lancer(int secondes) async {
+    total = secondes;
+    fin.value = DateTime.now().add(Duration(seconds: secondes));
+    _tick?.cancel();
+    _tick = Timer.periodic(const Duration(milliseconds: 250), (_) async {
+      fin.value = fin.value;
+      if (restant == 0 && fin.value != null) {
+        _tick?.cancel();
+        fin.value = null;
+        HapticFeedback.vibrate();
+        try {
+          await _notifs.show(2, 'Repos terminé', 'À toi de jouer.',
+              const NotificationDetails(android: AndroidNotificationDetails(
+                  'repos_fin', 'Fin de repos',
+                  importance: Importance.max, priority: Priority.high,
+                  enableVibration: true)));
+        } catch (_) {}
+      }
+    });
+    await _initNotifs();
+    try {
+      await _notifs.show(
+          1, 'Repos en cours', 'Fin dans ${fmtDuree(secondes)}',
+          NotificationDetails(android: AndroidNotificationDetails(
+              'repos', 'Timer de repos',
+              importance: Importance.low, priority: Priority.low,
+              ongoing: true, autoCancel: false,
+              usesChronometer: true, chronometerCountDown: true,
+              when: fin.value!.millisecondsSinceEpoch,
+              showWhen: true)));
+    } catch (_) {}
+  }
+  static Future<void> arreter() async {
+    _tick?.cancel();
+    fin.value = null;
+    try { await _notifs.cancel(1); } catch (_) {}
+  }
+}
+
+/// Bulle flottante dans l'app : mini-chrono visible hors écran séance.
+class BulleRepos extends StatelessWidget {
+  const BulleRepos({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<DateTime?>(
+      valueListenable: TimerRepos.fin,
+      builder: (context, fin, _) => Stack(children: [
+        child,
+        if (fin != null && TimerRepos.restant > 0)
+          Positioned(
+            right: 16, bottom: 96,
+            child: GestureDetector(
+              onTap: () => TimerRepos.arreter(),
+              child: Container(
+                width: 72, height: 72,
+                decoration: const BoxDecoration(
+                    color: C.volt, shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: Text(fmtDuree(TimerRepos.restant),
+                    style: const TextStyle(color: C.noir, fontSize: 19,
+                        fontWeight: FontWeight.w900,
+                        fontFeatures: [FontFeature.tabularFigures()])),
+              ),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Choix d'une durée mm:ss (personnalisé / paramètres).
+Future<int?> choisirDuree(BuildContext context, int initial, String titre) {
+  var sec = initial;
+  return showModalBottomSheet<int>(
+    context: context, backgroundColor: C.surface,
+    builder: (context) => StatefulBuilder(
+      builder: (context, setS) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(titre.toUpperCase(), style: _label),
+          const SizedBox(height: 12),
+          Text(fmtDuree(sec), style: const TextStyle(color: C.blanc,
+              fontSize: 56, fontWeight: FontWeight.w900,
+              fontFeatures: [FontFeature.tabularFigures()])),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, children: [
+            for (final d in [-30, -10, -5, 5, 10, 30])
+              OutlinedButton(
+                  onPressed: () =>
+                      setS(() => sec = math.max(5, sec + d)),
+                  child: Text(d > 0 ? '+$d s' : '$d s')),
+          ]),
+          const SizedBox(height: 18),
+          FilledButton(
+              style: FilledButton.styleFrom(
+                  backgroundColor: C.volt, foregroundColor: C.noir,
+                  minimumSize: const Size.fromHeight(52)),
+              onPressed: () => Navigator.pop(context, sec),
+              child: const Text('VALIDER',
+                  style: TextStyle(fontWeight: FontWeight.w900))),
+        ]),
+      ),
+    ),
+  );
+}
 
 class MuscuApp extends StatelessWidget {
   const MuscuApp({super.key});
@@ -58,6 +218,7 @@ class MuscuApp extends StatelessWidget {
           ),
         ),
       ),
+      builder: (context, child) => BulleRepos(child: child!),
       home: const Coquille(),
     );
   }
@@ -232,6 +393,7 @@ class _CoquilleState extends State<Coquille> {
       const Bibliotheque(),
       Calendrier(seances: seances),
       Stats(seances: seances),
+      const Parametres(),
     ];
     return Scaffold(
       body: SafeArea(bottom: false, child: pages[onglet]),
@@ -248,6 +410,7 @@ class _CoquilleState extends State<Coquille> {
             _dest(Icons.calendar_today_outlined, Icons.calendar_today,
                 'Calendrier', 2),
             _dest(Icons.bar_chart_outlined, Icons.bar_chart, 'Stats', 3),
+            _dest(Icons.settings_outlined, Icons.settings, 'Réglages', 4),
           ],
         ),
       ),
@@ -699,7 +862,8 @@ class _SeanceLiveState extends State<SeanceLive> {
 
   void _lancerRepos(int secondes) {
     reposTotal = secondes;
-    _finRepos = DateTime.now().add(Duration(seconds: secondes));
+    TimerRepos.lancer(secondes);
+    _finRepos = TimerRepos.fin.value;
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!mounted) return;
@@ -750,8 +914,11 @@ class _SeanceLiveState extends State<SeanceLive> {
         ],
       ),
       // Timer de repos : barre pleine largeur, gros chiffres, lisible en salle.
-      bottomSheet: restant > 0
-          ? Container(
+      bottomSheet: Container(
+              color: C.noir,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                _barrePresets(),
+                if (restant > 0) Container(
               color: C.volt,
               padding: const EdgeInsets.fromLTRB(20, 14, 12, 22),
               child: Row(
@@ -785,15 +952,48 @@ class _SeanceLiveState extends State<SeanceLive> {
                             color: C.noir, fontWeight: FontWeight.w800)),
                   ),
                   TextButton(
-                    onPressed: () => setState(() => _finRepos = null),
+                    onPressed: () { TimerRepos.arreter(); setState(() => _finRepos = null); },
                     child: const Text('PASSER',
                         style: TextStyle(
                             color: C.noir, fontWeight: FontWeight.w800)),
                   ),
                 ],
               ),
-            )
-          : null,
+            ),
+              ]),
+            ),
+    );
+  }
+
+  Widget _barrePresets() {
+    Widget bouton(String label, VoidCallback onTap, {bool accent = false}) =>
+        Expanded(child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3),
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(
+                foregroundColor: accent ? C.noir : C.blanc,
+                backgroundColor: accent ? C.volt : Colors.transparent,
+                side: BorderSide(color: accent ? C.volt : C.ligne),
+                padding: const EdgeInsets.symmetric(vertical: 12)),
+            onPressed: onTap,
+            child: Text(label,
+                style: const TextStyle(
+                    fontWeight: FontWeight.w800, fontSize: 13)),
+          ),
+        ));
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(17, 10, 17, 10),
+      child: Row(children: [
+        bouton(fmtDuree(ReglagesRepos.defaut),
+            () => _lancerRepos(ReglagesRepos.defaut), accent: true),
+        for (final preset in ReglagesRepos.presets)
+          bouton(fmtDuree(preset), () => _lancerRepos(preset)),
+        bouton('Perso', () async {
+          final sec = await choisirDuree(
+              context, ReglagesRepos.defaut, 'Repos personnalisé');
+          if (sec != null && mounted) _lancerRepos(sec);
+        }),
+      ]),
     );
   }
 
@@ -912,7 +1112,7 @@ class _SeanceLiveState extends State<SeanceLive> {
             child: GestureDetector(
               onTap: () {
                 setState(() => s.faite = !s.faite);
-                if (s.faite && !s.echauffement) _lancerRepos(90);
+                if (s.faite && !s.echauffement) _lancerRepos(ReglagesRepos.defaut);
               },
               child: Container(
                 width: 34,
@@ -1099,4 +1299,73 @@ class Stats extends StatelessWidget {
           ],
         ),
       );
+}
+
+// ---------- Paramètres timer de repos ----------
+class Parametres extends StatefulWidget {
+  const Parametres({super.key});
+  @override
+  State<Parametres> createState() => _ParametresState();
+}
+
+class _ParametresState extends State<Parametres> {
+  Widget _ligne(String titre, String sousTitre, int valeur,
+      ValueChanged<int> onChange) {
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+      title: Text(titre,
+          style: const TextStyle(
+              color: C.blanc, fontSize: 16, fontWeight: FontWeight.w700)),
+      subtitle: Text(sousTitre,
+          style: const TextStyle(color: C.gris, fontSize: 13)),
+      trailing: Text(fmtDuree(valeur),
+          style: const TextStyle(
+              color: C.volt, fontSize: 22, fontWeight: FontWeight.w900,
+              fontFeatures: [FontFeature.tabularFigures()])),
+      onTap: () async {
+        final sec = await choisirDuree(context, valeur, titre);
+        if (sec != null) {
+          setState(() => onChange(sec));
+          await ReglagesRepos.sauver();
+        }
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(0, 22, 0, 32),
+      children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 20),
+          child: Text('RÉGLAGES',
+              style: TextStyle(
+                  color: C.blanc, fontSize: 32, fontWeight: FontWeight.w900)),
+        ),
+        const SizedBox(height: 22),
+        const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 20),
+            child: Text('TIMER DE REPOS', style: _label)),
+        const SizedBox(height: 8),
+        _ligne('Temps par défaut',
+            'Lancé quand tu termines une série (1:30 d\'origine)',
+            ReglagesRepos.defaut, (v) => ReglagesRepos.defaut = v),
+        const Divider(),
+        for (var i = 0; i < ReglagesRepos.presets.length; i++)
+          _ligne('Preset ${i + 1}', 'Bouton rapide pendant la séance',
+              ReglagesRepos.presets[i],
+              (v) => ReglagesRepos.presets[i] = v),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 18, 20, 0),
+          child: Text(
+              'En arrière-plan sur Android, le repos reste visible en '
+              'notification avec compte à rebours, et la bulle flottante '
+              's\'affiche dans l\'app. Autorise les notifications quand '
+              'l\'app le demande.',
+              style: TextStyle(color: C.gris, fontSize: 13, height: 1.45)),
+        ),
+      ],
+    );
+  }
 }

@@ -65,3 +65,9 @@ fichier local non versionné dans le dépôt public : le déposer dans
 Les binaires ne passent pas par le connecteur GitHub MCP : récupérer
 l'archive assets fournie, la dézipper dans `flutter/`, puis
 `git add flutter/assets && git commit && git push` depuis le PC.
+
+## Timer de repos
+- Terminer une série lance le repos par défaut (1:30, modifiable dans Réglages, ex. 2:00).
+- Boutons presets pendant la séance (1:00, 2:00, 3:00 d'origine) + bouton Perso (durée libre).
+- Chaque preset est modifiable dans Réglages (ex. 1:00 → 0:30) ; réglages persistés (shared_preferences).
+- Android : notification persistante avec compte à rebours en arrière-plan + vibration à la fin ; bulle flottante dans l'app. Autoriser les notifications à la première demande. La bulle système par-dessus les autres applis demande la permission Android « afficher par-dessus les autres applis ».
