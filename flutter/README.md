@@ -40,7 +40,9 @@ repo ; tout le nouveau code vit dans ce dossier `flutter/`.
   de la version Kotlin.
 - Notifications + vibration de fin de repos sur mobile
   (`flutter_local_notifications`).
-- Vidéos d'exercices (fichiers ou YouTube) et vraies illustrations.
+- Lecture vidéo dans l'app (`video_player`) : les vidéos silhouette
+  sont déjà dans `assets/videos/`.
+- Persistance locale + import du backup JSON Kotlin.
 - Modèles de séances (templates), PR automatiques, paramètres/alarme.
 
 ## Tests
@@ -49,11 +51,17 @@ flutter analyze
 flutter test
 flutter build web
 ```
-## Design (refonte 18/12/2026)
-Noir vrai / blanc + accent volt, éditorial sportif inspiré des grandes
-applis fitness (photo plein cadre, typo massive, séance en tableau).
-Photos et vidéo des mouvements générées en style catalogue premium
-(`assets/exercices/`, `assets/videos/bench-press.mp4`) — aucun asset de
-marque. Les binaires ne passent pas par le connecteur GitHub MCP :
-récupérer le dossier assets depuis l'aperçu ou l'archive fournie, puis
+## Design (v3, 18/12/2026)
+Noir vrai / blanc + accent volt, éditorial sportif.
+Visuels : silhouettes pictogramme technique sans visage, façon dessin
+catalogue (machine en lignes sobres, point volt sur le muscle ciblé),
+aucune photo réaliste. Bibliothèque de 45 exercices par catégorie
+(`assets/catalogue.json`), image + vidéo boucle 4 s par exercice
+(`assets/silhouettes/`, `assets/videos/`).
+Programme Haut 1 / Bas 1 / Haut 2 / Bas 2 intégré (mar/mer/ven/sam).
+Les poids/reps personnels vivent dans `assets/programme_perso.json`,
+fichier local non versionné dans le dépôt public : le déposer dans
+`flutter/assets/` pour retrouver ses charges.
+Les binaires ne passent pas par le connecteur GitHub MCP : récupérer
+l'archive assets fournie, la dézipper dans `flutter/`, puis
 `git add flutter/assets && git commit && git push` depuis le PC.

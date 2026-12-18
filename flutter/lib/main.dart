@@ -1,16 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter/material.dart';
 
 void main() => runApp(const MuscuApp());
 
-/// Design system MuscuApp — éditorial sportif.
-/// Références (principes, aucun asset copié) : Nike Training Club
-/// (photo plein cadre, typo massive), Apple Fitness+ (noir vrai,
-/// un seul accent), Hevy/Strong (séance = instrument, tableau de
-/// séries, chiffres tabulaires), Strava (progression visible).
-/// Noir / blanc + volt. Pas de dégradé, pas d'illustration dessinée :
-/// photos studio générées type catalogue fitness premium.
+/// Design system MuscuApp — éditorial sportif noir/blanc/volt.
+/// Visuels: silhouettes pictogramme technique sans visage
+/// (assets/silhouettes/ + vidéos assets/videos/), aucun rendu photo IA.
 abstract final class C {
   static const noir = Color(0xFF0A0A0A);
   static const surface = Color(0xFF161616);
@@ -67,37 +65,81 @@ class MuscuApp extends StatelessWidget {
 
 // ---------- Modèles (entités Room de la version Kotlin) ----------
 class ExerciceDef {
-  const ExerciceDef(this.nom, this.categorie, this.muscles, this.photo,
-      {this.videoUrl});
-  final String nom, categorie, muscles;
-
-  /// Photo studio générée style catalogue premium (assets/exercices/).
-  final String photo;
-  final String? videoUrl;
+  const ExerciceDef(this.slug, this.nom, this.categorie, this.muscles);
+  final String slug, nom, categorie, muscles;
+  String get photo => 'assets/silhouettes/$slug.png';
+  String get videoUrl => 'assets/videos/$slug.mp4';
 }
 
-const _p = 'assets/exercices';
+const _p = 'assets/silhouettes';
 const catalogue = <ExerciceDef>[
-  ExerciceDef('Développé couché', 'Pectoraux', 'Pecs · Triceps · Épaules avant',
-      '$_p/bench-press.jpg',
-      videoUrl: 'assets/videos/bench-press.mp4'),
-  ExerciceDef('Pompes', 'Pectoraux', 'Pecs · Triceps', 'assets/photos/planche-abdos.jpg'),
-  ExerciceDef('Rowing barre', 'Dos', 'Dorsaux · Biceps', '$_p/deadlift.jpg'),
-  ExerciceDef('Soulevé de terre', 'Dos', 'Chaîne postérieure',
-      '$_p/deadlift.jpg'),
-  ExerciceDef('Tirage poulie haute', 'Dos', 'Grand dorsal', '$_p/lat-pulldown.jpg'),
-  ExerciceDef('Squat à la barre', 'Jambes', 'Quadriceps · Fessiers', '$_p/barbell-squat.jpg'),
-  ExerciceDef('Presse à cuisses', 'Jambes', 'Quadriceps', '$_p/leg-press.jpg'),
-  ExerciceDef('Fentes', 'Jambes', 'Quadriceps · Fessiers', '$_p/barbell-squat.jpg'),
-  ExerciceDef('Développé militaire', 'Épaules', 'Deltoïdes',
-      '$_p/overhead-press.jpg'),
-  ExerciceDef('Élévations latérales', 'Épaules', 'Deltoïdes moyens',
-      '$_p/dumbbell-curl.jpg'),
-  ExerciceDef('Curls haltères', 'Bras', 'Biceps', '$_p/dumbbell-curl.jpg'),
-  ExerciceDef('Extension triceps', 'Bras', 'Triceps', '$_p/lat-pulldown.jpg'),
-  ExerciceDef('Crunchs', 'Abdos', 'Grand droit', 'assets/photos/planche-abdos.jpg'),
-  ExerciceDef('Planche', 'Abdos', 'Gainage', 'assets/photos/planche-abdos.jpg'),
+  ExerciceDef('seated-chest-press', 'Développé assis machine', 'Pectoraux', 'Pecs · Triceps'),
+  ExerciceDef('bench-press', 'Développé couché barre', 'Pectoraux', 'Pecs · Triceps'),
+  ExerciceDef('dumbbell-bench-press', 'Développé couché haltères', 'Pectoraux', 'Pecs · Triceps'),
+  ExerciceDef('incline-bench-press', 'Développé incliné', 'Pectoraux', 'Pecs haut · Épaules'),
+  ExerciceDef('pec-fly', 'Pec fly / pec deck', 'Pectoraux', 'Pecs'),
+  ExerciceDef('cable-fly', 'Écarté poulie', 'Pectoraux', 'Pecs'),
+  ExerciceDef('dips', 'Dips', 'Pectoraux', 'Pecs bas · Triceps'),
+  ExerciceDef('seated-dip-machine', 'Dips assis machine', 'Bras', 'Triceps · Pecs'),
+  ExerciceDef('pushup', 'Pompes', 'Pectoraux', 'Pecs · Triceps'),
+  ExerciceDef('pullup', 'Tractions', 'Dos', 'Grand dorsal · Biceps'),
+  ExerciceDef('lat-pulldown', 'Tirage vertical', 'Dos', 'Grand dorsal'),
+  ExerciceDef('seated-cable-row', 'Tirage horizontal poulie', 'Dos', 'Dos épaisseur'),
+  ExerciceDef('barbell-row', 'Rowing barre', 'Dos', 'Dorsaux · Lombaires'),
+  ExerciceDef('one-arm-row', 'Rowing haltère un bras', 'Dos', 'Grand dorsal'),
+  ExerciceDef('machine-row', 'Rowing machine', 'Dos', 'Dos épaisseur'),
+  ExerciceDef('deadlift', 'Soulevé de terre', 'Dos', 'Chaîne postérieure'),
+  ExerciceDef('shrug', 'Trapèzes (shrug)', 'Dos', 'Trapèzes'),
+  ExerciceDef('barbell-squat', 'Squat barre', 'Jambes', 'Quadriceps · Fessiers'),
+  ExerciceDef('leg-press', 'Presse à cuisses', 'Jambes', 'Quadriceps · Fessiers'),
+  ExerciceDef('hack-squat', 'Hack squat', 'Jambes', 'Quadriceps'),
+  ExerciceDef('leg-extension', 'Leg extension', 'Jambes', 'Quadriceps'),
+  ExerciceDef('leg-curl', 'Leg curl', 'Jambes', 'Ischio-jambiers'),
+  ExerciceDef('lunge', 'Fentes', 'Jambes', 'Quadriceps · Fessiers'),
+  ExerciceDef('calf-raise', 'Mollets debout', 'Jambes', 'Mollets'),
+  ExerciceDef('overhead-press', 'Développé militaire barre', 'Épaules', 'Deltoïdes'),
+  ExerciceDef('dumbbell-shoulder-press', 'Développé épaules haltères', 'Épaules', 'Deltoïdes'),
+  ExerciceDef('shoulder-press-machine', 'Développé militaire machine', 'Épaules', 'Deltoïdes'),
+  ExerciceDef('lateral-raise', 'Élévations latérales', 'Épaules', 'Deltoïdes moyens'),
+  ExerciceDef('front-raise', 'Deltoïdes antérieurs', 'Épaules', 'Deltoïdes avant'),
+  ExerciceDef('rear-delt-fly', 'Oiseau', 'Épaules', 'Deltoïdes arrière'),
+  ExerciceDef('barbell-curl', 'Curl barre', 'Bras', 'Biceps'),
+  ExerciceDef('dumbbell-curl', 'Curl haltères', 'Bras', 'Biceps'),
+  ExerciceDef('cable-curl', 'Curl poulie barre', 'Bras', 'Biceps'),
+  ExerciceDef('cable-hammer-curl', 'Curl hammer poulie', 'Bras', 'Brachial · Biceps'),
+  ExerciceDef('triceps-pushdown', 'Extension triceps poulie', 'Bras', 'Triceps'),
+  ExerciceDef('overhead-triceps-extension', 'Extension triceps au-dessus de la tête', 'Bras', 'Triceps (longue portion)'),
+  ExerciceDef('skull-crusher', 'Barre au front', 'Bras', 'Triceps'),
+  ExerciceDef('cable-crunch', 'Crunch poulie haute', 'Abdos', 'Grand droit'),
+  ExerciceDef('ab-crunch-machine', 'Crunch machine', 'Abdos', 'Grand droit'),
+  ExerciceDef('crunch', 'Crunch au sol', 'Abdos', 'Grand droit'),
+  ExerciceDef('hanging-leg-raise', 'Relevé de jambes suspendu', 'Abdos', 'Bas des abdos'),
+  ExerciceDef('plank', 'Planche', 'Abdos', 'Gainage'),
+  ExerciceDef('treadmill', 'Tapis de course', 'Cardio', 'Cardio'),
+  ExerciceDef('rowing-machine', 'Rameur', 'Cardio', 'Cardio · Dos'),
+  ExerciceDef('stationary-bike', 'Vélo', 'Cardio', 'Cardio · Jambes'),
 ];
+
+ExerciceDef parSlug(String slug) =>
+    catalogue.firstWhere((e) => e.slug == slug);
+
+/// Programme Haut/Bas (structure). Les poids/reps personnels sont
+/// chargés depuis assets/programme_perso.json s'il est présent
+/// (fichier local, non versionné dans le dépôt public).
+const programme = <String, List<String>>{
+  'Haut 1': ['seated-chest-press','seated-dip-machine','seated-cable-row','shoulder-press-machine','overhead-triceps-extension','cable-curl'],
+  'Bas 1': ['barbell-squat','leg-extension','leg-curl','cable-crunch','shrug'],
+  'Haut 2': ['lat-pulldown','incline-bench-press','pec-fly','front-raise','lateral-raise','cable-hammer-curl'],
+  'Bas 2': ['leg-press','leg-extension','leg-curl','cable-crunch','shrug'],
+};
+/// Jour ISO (1=lundi) -> séance préférée.
+const joursPreferes = <int, String>{2:'Haut 1',3:'Bas 1',5:'Haut 2',6:'Bas 2'};
+
+Seance seanceProgramme(String titre) => Seance(
+      titre,
+      DateTime.now(),
+      [for (final slug in programme[titre]!) ExerciceSeance(parSlug(slug))],
+    );
 
 class Serie {
   Serie({this.reps = 10, this.poids = 20, this.echauffement = false});
@@ -107,8 +149,9 @@ class Serie {
 }
 
 class ExerciceSeance {
-  ExerciceSeance(this.def)
-      : series = [Serie(echauffement: true), Serie(), Serie(), Serie()];
+  ExerciceSeance(this.def, {List<Serie>? series})
+      : series = series ??
+            [Serie(echauffement: true), Serie(), Serie(), Serie()];
   final ExerciceDef def;
   final List<Serie> series;
   bool favori = false;
@@ -139,21 +182,48 @@ class Coquille extends StatefulWidget {
 class _CoquilleState extends State<Coquille> {
   int onglet = 0;
   final seances = <Seance>[
-    Seance('Push Day', DateTime.now().subtract(const Duration(days: 2)), [
-      ExerciceSeance(catalogue[0]),
-      ExerciceSeance(catalogue[8]),
-      ExerciceSeance(catalogue[11]),
-    ], dureeMin: 58),
-    Seance('Pull Day', DateTime.now().subtract(const Duration(days: 4)), [
-      ExerciceSeance(catalogue[2]),
-      ExerciceSeance(catalogue[4]),
-      ExerciceSeance(catalogue[10]),
-    ], dureeMin: 62),
-    Seance('Leg Day', DateTime.now().subtract(const Duration(days: 6)), [
-      ExerciceSeance(catalogue[5]),
-      ExerciceSeance(catalogue[6]),
-    ], dureeMin: 71),
+    seanceProgramme('Haut 1'),
+    seanceProgramme('Bas 1'),
+    seanceProgramme('Haut 2'),
+    seanceProgramme('Bas 2'),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _chargerProgrammePerso();
+  }
+
+  /// Applique poids/reps personnels depuis le backup importé, si présent.
+  Future<void> _chargerProgrammePerso() async {
+    try {
+      final brut = await rootBundle.loadString('assets/programme_perso.json');
+      final data = jsonDecode(brut) as Map<String, dynamic>;
+      for (final s in (data['seances'] as List).cast<Map<String, dynamic>>()) {
+        final cible = seances.where((x) => x.titre == s['titre']).firstOrNull;
+        if (cible == null) continue;
+        for (final e in (s['exercices'] as List).cast<Map<String, dynamic>>()) {
+          final ex = cible.exercices
+              .where((x) => x.def.slug == e['slug'])
+              .firstOrNull;
+          if (ex == null) continue;
+          ex.series
+            ..clear()
+            ..addAll([
+              for (final x in (e['series'] as List).cast<Map<String, dynamic>>())
+                Serie(
+                  reps: (x['reps'] as num).toInt(),
+                  poids: (x['poids'] as num).toDouble(),
+                  echauffement: x['echauffement'] == true,
+                ),
+            ]);
+        }
+      }
+      if (mounted) setState(() {});
+    } catch (_) {
+      // Pas de fichier perso: structure du programme seule.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -194,11 +264,8 @@ class _CoquilleState extends State<Coquille> {
   }
 
   Future<void> _demarrer() async {
-    final seance = Seance('Push Day', DateTime.now(), [
-      ExerciceSeance(catalogue[0]),
-      ExerciceSeance(catalogue[8]),
-      ExerciceSeance(catalogue[11]),
-    ]);
+    final titre = joursPreferes[DateTime.now().weekday] ?? 'Haut 1';
+    final seance = seanceProgramme(titre);
     final finie = await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (_) => SeanceLive(seance: seance)),
@@ -234,10 +301,10 @@ class Accueil extends StatelessWidget {
             ],
           ),
         ),
-        // Hero photo plein cadre, titre massif par-dessus.
+        // Hero silhouette plein cadre, titre massif par-dessus.
         Stack(
           children: [
-            Image.asset('$_p/hero-studio.jpg',
+            Image.asset('$_p/hero.png',
                 height: 420, width: double.infinity, fit: BoxFit.cover),
             Positioned.fill(
               child: DecoratedBox(
@@ -261,9 +328,9 @@ class Accueil extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('AUJOURD’HUI · PUSH', style: _label),
+                  Text('AUJOURD’HUI · ${joursPreferes[DateTime.now().weekday] ?? 'REPOS'}'.toUpperCase(), style: _label),
                   const SizedBox(height: 8),
-                  const Text('PUSH\nDAY',
+                  Text((joursPreferes[DateTime.now().weekday] ?? 'Haut 1').toUpperCase().replaceAll(' ', '\n'),
                       style: TextStyle(
                           color: C.blanc,
                           fontSize: 56,
@@ -271,7 +338,7 @@ class Accueil extends StatelessWidget {
                           letterSpacing: -1,
                           height: .95)),
                   const SizedBox(height: 10),
-                  const Text('Pectoraux · Épaules · Triceps — 55 min',
+                  const Text('Ton programme Haut / Bas — 4 séances',
                       style: TextStyle(color: Color(0xFFD8D8D8), fontSize: 14)),
                   const SizedBox(height: 18),
                   SizedBox(
@@ -302,8 +369,8 @@ class Accueil extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('HISTORIQUE', style: _label),
-              Text('CETTE SEMAINE : 3 SÉANCES',
+              Text('TON PROGRAMME', style: _label),
+              Text('MAR · MER · VEN · SAM',
                   style: TextStyle(
                       color: C.volt,
                       fontSize: 11,
@@ -379,7 +446,7 @@ class Bibliotheque extends StatefulWidget {
 class _BibliothequeState extends State<Bibliotheque> {
   String filtre = 'Tous';
   static const categories = [
-    'Tous', 'Pectoraux', 'Dos', 'Jambes', 'Épaules', 'Bras', 'Abdos'
+    'Tous', 'Pectoraux', 'Dos', 'Jambes', 'Épaules', 'Bras', 'Abdos', 'Cardio'
   ];
 
   @override
@@ -397,7 +464,7 @@ class _BibliothequeState extends State<Bibliotheque> {
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Text('${catalogue.length} mouvements · photo et vidéo sur chaque fiche',
+          child: Text('${catalogue.length} mouvements · silhouette et vidéo sur chaque fiche',
               style: const TextStyle(color: C.gris, fontSize: 13)),
         ),
         // Filtres texte, soulignement volt — pas de chips bonbon.
@@ -546,7 +613,7 @@ class FicheExercice extends StatelessWidget {
                 const SizedBox(height: 28),
                 const Text('DÉMONSTRATION', style: _label),
                 const SizedBox(height: 10),
-                // Vidéo du mouvement (assets/videos/, générée style catalogue) :
+                // Vidéo silhouette du mouvement (assets/videos/) :
                 // brancher video_player sur def.videoUrl pour la lecture.
                 AspectRatio(
                   aspectRatio: 16 / 9,

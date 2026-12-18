@@ -4,7 +4,7 @@ import 'package:muscuapp/main.dart';
 void main() {
   testWidgets('affiche accueil et navigation', (tester) async {
     await tester.pumpWidget(const MuscuApp());
-    expect(find.text('PUSH\nDAY'), findsOneWidget);
+    expect(find.textContaining('HAUT'), findsWidgets);
     expect(find.text('Exercices'), findsOneWidget);
     expect(find.text('Calendrier'), findsOneWidget);
     expect(find.text('Stats'), findsOneWidget);
@@ -12,6 +12,7 @@ void main() {
 
   test('catalogue couvre les catégories Kotlin', () {
     final cats = catalogue.map((e) => e.categorie).toSet();
-    expect(cats, containsAll(['Pectoraux', 'Dos', 'Jambes', 'Épaules', 'Bras', 'Abdos']));
+    expect(cats, containsAll(['Pectoraux', 'Dos', 'Jambes', 'Épaules', 'Bras', 'Abdos', 'Cardio']));
   });
 }
+

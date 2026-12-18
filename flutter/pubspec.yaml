@@ -19,6 +19,7 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   assets:
-    - assets/photos/
-    - assets/exercices/
+    - assets/silhouettes/
     - assets/videos/
+    - assets/catalogue.json
+    - assets/programme_perso.json
