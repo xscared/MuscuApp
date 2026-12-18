@@ -4,19 +4,21 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.muscuapp.data.local.*
 import com.example.muscuapp.data.backup.MuscuBackupManager
+import com.example.muscuapp.data.prefs.ThemeMode
 import com.example.muscuapp.data.prefs.UserPrefs
 import com.example.muscuapp.data.prefs.WeightUnit
 import com.example.muscuapp.data.repository.ExerciseRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
-import java.util.Calendar
 import javax.inject.Inject
 
 data class SetInfo(
     val reps: Int,
     val weight: Float,
-    val isWarmup: Boolean = false
+    val isWarmup: Boolean = false,
+    val persistedSetId: Long? = null,
+    val persistedOrder: Int? = null
 )
 
 @HiltViewModel
@@ -29,39 +31,15 @@ class ExerciseViewModel @Inject constructor(
     val workouts = repository.getAllWorkouts()
     val templates = repository.getAllTemplates()
     val weightUnit = userPrefs.weightUnit.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), WeightUnit.KG)
-
-    // Calcul des Streaks (semaines consécutives avec au moins 2 séances)
-    val streakCount: StateFlow<Int> = workouts.map { sessionList ->
-        calculateStreaks(sessionList)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
-
-    private fun calculateStreaks(workouts: List<WorkoutWithExercisesAndSets>): Int {
-        if (workouts.isEmpty()) return 0
-        val calendar = Calendar.getInstance()
-        val workoutsByWeek = workouts.groupBy {
-            calendar.timeInMillis = it.session.date
-            "${calendar.get(Calendar.YEAR)}-${calendar.get(Calendar.WEEK_OF_YEAR)}"
-        }
-        var streaks = 0
-        val currentWeek = Calendar.getInstance()
-        while (true) {
-            val key = "${currentWeek.get(Calendar.YEAR)}-${currentWeek.get(Calendar.WEEK_OF_YEAR)}"
-            val sessionsInWeek = workoutsByWeek[key]?.size ?: 0
-            if (sessionsInWeek >= 2) {
-                streaks++
-                currentWeek.add(Calendar.WEEK_OF_YEAR, -1)
-            } else {
-                val now = Calendar.getInstance()
-                if (currentWeek.get(Calendar.YEAR) == now.get(Calendar.YEAR) && 
-                    currentWeek.get(Calendar.WEEK_OF_YEAR) == now.get(Calendar.WEEK_OF_YEAR)) {
-                    currentWeek.add(Calendar.WEEK_OF_YEAR, -1)
-                    continue 
-                }
-                break
-            }
-        }
-        return streaks
-    }
+    val themeMode = userPrefs.themeMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ThemeMode.SYSTEM)
+    val hapticEnabled = userPrefs.hapticEnabled.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
+    val hapticIntensity = userPrefs.hapticIntensity.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 1.0f)
+    val alarmSound = userPrefs.alarmSound.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val preferredWorkoutIdsByDay = userPrefs.preferredWorkoutIdsByDay.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        emptyMap()
+    )
 
     fun createWorkout(title: String, isLive: Boolean = false, onCreated: (Long) -> Unit) {
         viewModelScope.launch {
@@ -82,7 +60,7 @@ class ExerciseViewModel @Inject constructor(
         }
     }
 
-    fun startLiveWorkout(sessionId: Long) {
+    fun startLiveWorkout(sessionId: Long, onStarted: () -> Unit = {}) {
         viewModelScope.launch {
             val workout = repository.getAllWorkouts().first().find { it.session.sessionId == sessionId }
             if (workout != null) {
@@ -93,14 +71,16 @@ class ExerciseViewModel @Inject constructor(
                 // On s'assure que les séries existent
                 workout.exercises.forEach { exWithSets ->
                     if (exWithSets.sets.isEmpty()) {
-                        repeat(exWithSets.exercise.sets) {
+                        repeat(exWithSets.exercise.sets) { i ->
                             repository.insertSet(ExerciseSetEntity(
                                 exerciseId = exWithSets.exercise.id,
                                 reps = exWithSets.exercise.reps,
-                                weight = exWithSets.exercise.weight
+                                weight = exWithSets.exercise.weight,
+                                order = i
                             ))
                         }
                     }
+                    onStarted()
                 }
             }
         }
@@ -112,13 +92,11 @@ class ExerciseViewModel @Inject constructor(
                 exerciseId = exerciseId,
                 reps = reps,
                 weight = weight,
-                isWarmup = true
+                isWarmup = true,
+                order = -1 
             ))
         }
     }
-
-    fun getExercisesWithSets(sessionId: Long): Flow<List<ExerciseWithSets>> =
-        repository.getExercisesWithSetsForSession(sessionId)
 
     fun addExerciseWithDetailedSets(
         sessionId: Long,
@@ -153,13 +131,14 @@ class ExerciseViewModel @Inject constructor(
             )
             
             // Insertion de toutes les séries détaillées
-            sets.forEach { setInfo ->
+            sets.forEachIndexed { index, setInfo ->
                 repository.insertSet(
                     ExerciseSetEntity(
                         exerciseId = exerciseId,
                         reps = setInfo.reps,
                         weight = setInfo.weight,
-                        isWarmup = setInfo.isWarmup
+                        isWarmup = setInfo.isWarmup,
+                        order = index
                     )
                 )
             }
@@ -180,50 +159,26 @@ class ExerciseViewModel @Inject constructor(
                 weight = maxWeight
             )
             repository.updateExercise(updatedExercise)
-            
-            // Mise à jour des séries : on supprime et on remplace (plus simple pour le moment)
-            repository.deleteAllSetsForExercise(exercise.id)
-            sets.forEach { setInfo ->
-                repository.insertSet(
+
+            repository.replaceExerciseSetsWithSync(
+                exerciseId = exercise.id,
+                sets = sets.mapIndexed { index, setInfo ->
                     ExerciseSetEntity(
+                        setId = setInfo.persistedSetId ?: 0,
                         exerciseId = exercise.id,
                         reps = setInfo.reps,
                         weight = setInfo.weight,
-                        isWarmup = setInfo.isWarmup
+                        isWarmup = setInfo.isWarmup,
+                        order = setInfo.persistedOrder ?: index
                     )
-                )
-            }
+                }
+            )
         }
     }
 
-    fun addExercise(sessionId: Long, name: String, sets: Int, reps: Int, weight: Float, category: String, note: String) {
+    fun deleteExercise(exercise: ExerciseEntity) {
         viewModelScope.launch {
-            val currentPR = repository.getPersonalRecord(name) ?: 0f
-            val isPR = weight > currentPR
-            
-            val currentExercises = repository.getExercisesForSession(sessionId).first()
-            val nextOrder = (currentExercises.maxOfOrNull { it.order } ?: -1) + 1
-
-            val exerciseId = repository.insertExercise(
-                ExerciseEntity(
-                    sessionId = sessionId,
-                    name = name,
-                    sets = sets,
-                    reps = reps,
-                    weight = weight,
-                    category = category,
-                    note = note,
-                    isPR = isPR,
-                    order = nextOrder
-                )
-            )
-            
-            val workout = repository.getAllWorkouts().first().find { it.session.sessionId == sessionId }
-            if (workout?.session?.isLive == true) {
-                repeat(sets) {
-                    repository.insertSet(ExerciseSetEntity(exerciseId = exerciseId, reps = reps, weight = weight))
-                }
-            }
+            repository.deleteExercise(exercise)
         }
     }
 
@@ -239,18 +194,6 @@ class ExerciseViewModel @Inject constructor(
         }
     }
 
-    fun deleteExercise(exercise: ExerciseEntity) {
-        viewModelScope.launch {
-            repository.deleteExercise(exercise)
-        }
-    }
-
-    fun updateExerciseDetails(exercise: ExerciseEntity) {
-        viewModelScope.launch {
-            repository.updateExercise(exercise)
-        }
-    }
-
     fun toggleFavorite(exercise: ExerciseEntity, isFavorite: Boolean) {
         viewModelScope.launch {
             repository.updateExercise(exercise.copy(isFavorite = isFavorite))
@@ -260,7 +203,7 @@ class ExerciseViewModel @Inject constructor(
     // --- Live Mode Actions ---
     fun toggleSetCompletion(set: ExerciseSetEntity, isCompleted: Boolean) {
         viewModelScope.launch {
-            repository.updateSet(set.copy(isCompleted = isCompleted))
+            repository.updateSetCompletionOnly(set.copy(isCompleted = isCompleted))
         }
     }
 
@@ -282,7 +225,7 @@ class ExerciseViewModel @Inject constructor(
             repository.getExercisesWithSetsForSession(session.sessionId).first().forEach { exerciseWithSets ->
                 exerciseWithSets.sets.forEach { set ->
                     if (set.isCompleted) {
-                        repository.updateSet(set.copy(isCompleted = false))
+                        repository.updateSetCompletionOnly(set.copy(isCompleted = false))
                     }
                 }
             }
@@ -297,16 +240,39 @@ class ExerciseViewModel @Inject constructor(
         }
     }
 
-    fun createWorkoutFromTemplate(template: TemplateWithExercises) {
+    fun setThemeMode(mode: ThemeMode) {
         viewModelScope.launch {
-            repository.createWorkoutFromTemplate(template)
+            userPrefs.setThemeMode(mode)
         }
     }
 
-    fun exportCsv(onResult: (String) -> Unit) {
+    fun setHapticEnabled(enabled: Boolean) {
         viewModelScope.launch {
-            val data = repository.getCsvData()
-            onResult(data)
+            userPrefs.setHapticEnabled(enabled)
+        }
+    }
+
+    fun setHapticIntensity(intensity: Float) {
+        viewModelScope.launch {
+            userPrefs.setHapticIntensity(intensity)
+        }
+    }
+
+    fun setAlarmSound(uri: String?) {
+        viewModelScope.launch {
+            userPrefs.setAlarmSound(uri)
+        }
+    }
+
+    fun setPreferredWorkoutForDay(dayOfWeek: Int, workoutId: Long?) {
+        viewModelScope.launch {
+            userPrefs.setPreferredWorkoutForDay(dayOfWeek, workoutId)
+        }
+    }
+
+    fun createWorkoutFromTemplate(template: TemplateWithExercises) {
+        viewModelScope.launch {
+            repository.createWorkoutFromTemplate(template)
         }
     }
 

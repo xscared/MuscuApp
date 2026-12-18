@@ -3,6 +3,9 @@ package com.example.muscuapp.di
 import android.content.Context
 import androidx.room.Room
 import com.example.muscuapp.data.local.ExerciseDatabase
+import com.example.muscuapp.data.local.ExerciseMigrations.MIGRATION_10_11
+import com.example.muscuapp.data.local.ExerciseMigrations.MIGRATION_8_9
+import com.example.muscuapp.data.local.ExerciseMigrations.MIGRATION_9_10
 import com.example.muscuapp.data.repository.ExerciseRepository
 import com.example.muscuapp.data.local.ExerciseDao
 import com.example.muscuapp.data.prefs.UserPrefs
@@ -29,7 +32,7 @@ object AppModule {
             ExerciseDatabase::class.java,
             "exercise_db"
         )
-        .fallbackToDestructiveMigration() // Ajout pour gérer le changement de version simplement pendant le dev
+        .addMigrations(MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
         .build()
     }
 

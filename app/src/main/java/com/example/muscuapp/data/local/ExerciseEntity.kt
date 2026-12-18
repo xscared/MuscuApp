@@ -1,6 +1,7 @@
 package com.example.muscuapp.data.local
 
 import androidx.room.*
+import java.util.Locale
 
 @Entity(tableName = "workout_sessions")
 data class WorkoutSessionEntity(
@@ -22,12 +23,13 @@ data class WorkoutSessionEntity(
             onDelete = ForeignKey.CASCADE
         )
     ],
-    indices = [Index("sessionId")]
+    indices = [Index("sessionId"), Index("exerciseDefinitionId")]
 )
 data class ExerciseEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val sessionId: Long,
     val name: String,
+    val exerciseDefinitionId: String = name.toExerciseDefinitionId(),
     val sets: Int,
     val reps: Int,
     val weight: Float,
@@ -38,6 +40,17 @@ data class ExerciseEntity(
     val order: Int = 0,
     val date: Long = System.currentTimeMillis()
 )
+
+private const val EXERCISE_DEFINITION_ID_PREFIX = "exercise:"
+
+fun String.toExerciseDefinitionId(): String {
+    val normalized = trim().lowercase(Locale.ROOT).ifBlank { "unnamed-exercise" }
+    return if (normalized.startsWith(EXERCISE_DEFINITION_ID_PREFIX)) {
+        normalized
+    } else {
+        "$EXERCISE_DEFINITION_ID_PREFIX$normalized"
+    }
+}
 
 @Entity(
     tableName = "exercise_sets",
@@ -58,7 +71,8 @@ data class ExerciseSetEntity(
     val weight: Float,
     val isCompleted: Boolean = false,
     val isWarmup: Boolean = false, // Nouveau champ
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val order: Int = 0
 )
 
 data class ExerciseWithSets(

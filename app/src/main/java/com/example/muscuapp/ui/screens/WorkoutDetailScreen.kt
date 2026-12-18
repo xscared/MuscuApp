@@ -12,9 +12,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.muscuapp.data.local.ExerciseEntity
+import com.example.muscuapp.ui.components.MuscuButton
+import com.example.muscuapp.ui.components.MuscuConfirmDialog
+import com.example.muscuapp.ui.components.MuscuTopBar
+import com.example.muscuapp.ui.theme.MuscuTheme
 import com.example.muscuapp.ui.viewmodel.ExerciseViewModel
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -39,37 +42,39 @@ fun WorkoutDetailScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { 
-                    Text(
-                        text = workout?.session?.title ?: if (workouts == null) "Chargement..." else "Séance",
-                        style = MaterialTheme.typography.titleLarge
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
-                    }
-                },
+            MuscuTopBar(
+                title = workout?.session?.title ?: if (workouts == null) "Chargement..." else "Séance",
+                navigationIcon = Icons.AutoMirrored.Filled.ArrowBack,
+                onNavigationClick = onBack,
                 actions = {
                     if (workout != null) {
                         IconButton(onClick = { 
-                            if (!workout.session.isLive) viewModel.startLiveWorkout(sessionId)
-                            onLiveClick(sessionId) 
+                            if (workout.session.isLive) {
+                                onLiveClick(sessionId)
+                            } else {
+                                viewModel.startLiveWorkout(sessionId) {
+                                    onLiveClick(sessionId)
+                                }
+                            }
                         }) {
                             Icon(
-                                if (workout.session.isLive) Icons.Default.PlayArrow else Icons.Default.PlayArrow, 
-                                if (workout.session.isLive) "Continuer l'entraînement" else "Démarrer l'entraînement",
-                                tint = if (workout.session.isLive) MaterialTheme.colorScheme.error else LocalContentColor.current
+                                imageVector = Icons.Default.PlayArrow, 
+                                contentDescription = if (workout.session.isLive) "Continuer l'entraînement" else "Démarrer l'entraînement",
+                                tint = if (workout.session.isLive) MuscuTheme.colors.error else MuscuTheme.colors.textPrimary
                             )
                         }
                     }
                 }
             )
         },
+        containerColor = MuscuTheme.colors.background,
         floatingActionButton = {
             if (workout != null) {
-                FloatingActionButton(onClick = { onAddExercise(sessionId) }) {
+                FloatingActionButton(
+                    onClick = { onAddExercise(sessionId) },
+                    containerColor = MuscuTheme.colors.primary,
+                    contentColor = MuscuTheme.colors.onPrimary
+                ) {
                     Icon(Icons.Default.Add, contentDescription = "Ajouter un exercice")
                 }
             }
@@ -99,11 +104,16 @@ fun WorkoutDetailScreen(
                         modifier = Modifier.align(Alignment.Center),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text("Aucun exercice dans cette séance.")
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Button(onClick = { onAddExercise(sessionId) }) {
-                            Text("Ajouter mon premier exercice")
-                        }
+                        Text(
+                            "Aucun exercice dans cette séance.",
+                            color = MuscuTheme.colors.textSecondary,
+                            style = MuscuTheme.typography.bodyLarge
+                        )
+                        Spacer(modifier = Modifier.height(MuscuTheme.spacing.medium))
+                        MuscuButton(
+                            text = "Ajouter mon premier exercice",
+                            onClick = { onAddExercise(sessionId) }
+                        )
                     }
                 } else {
                     LazyColumn(modifier = Modifier.fillMaxSize()) {
@@ -142,31 +152,21 @@ fun WorkoutDetailScreen(
             }
         }
 
-        if (showDeleteConfirm && exerciseToDelete != null) {
-            AlertDialog(
-                onDismissRequest = { 
-                    showDeleteConfirm = false
-                    exerciseToDelete = null
-                },
-                title = { Text("Supprimer l'exercice ?") },
-                text = { Text("Voulez-vous vraiment supprimer '${exerciseToDelete!!.name}' ? Cette action est irréversible.") },
-                confirmButton = {
-                    Button(
-                        onClick = {
-                            viewModel.deleteExercise(exerciseToDelete!!)
-                            showDeleteConfirm = false
-                            exerciseToDelete = null
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
-                    ) { Text("Supprimer") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { 
-                        showDeleteConfirm = false
-                        exerciseToDelete = null
-                    }) { Text("Annuler") }
-                }
-            )
-        }
+        MuscuConfirmDialog(
+            visible = showDeleteConfirm && exerciseToDelete != null,
+            title = "Supprimer l'exercice ?",
+            message = "Voulez-vous vraiment supprimer '${exerciseToDelete?.name ?: ""}' ? Cette action est irréversible.",
+            confirmText = "SUPPRIMER",
+            dismissText = "ANNULER",
+            onConfirm = {
+                exerciseToDelete?.let { viewModel.deleteExercise(it) }
+                showDeleteConfirm = false
+                exerciseToDelete = null
+            },
+            onDismiss = {
+                showDeleteConfirm = false
+                exerciseToDelete = null
+            }
+        )
     }
 }

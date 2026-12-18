@@ -6,6 +6,7 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import android.content.Intent
 import androidx.compose.animation.*
@@ -22,9 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -33,9 +36,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import androidx.navigation.navDeepLink
 import com.example.muscuapp.service.WorkoutTimerService
+import com.example.muscuapp.ui.components.MuscuCard
 import com.example.muscuapp.ui.screens.*
+import com.example.muscuapp.ui.theme.MuscuTheme
 import com.example.muscuapp.ui.theme.MuscuAppTheme
+import com.example.muscuapp.ui.viewmodel.ExerciseViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @AndroidEntryPoint
@@ -68,10 +75,19 @@ class MainActivity : ComponentActivity() {
         }
         
         setContent {
-            MuscuAppTheme {
+            val viewModel: ExerciseViewModel = hiltViewModel()
+            val themeMode by viewModel.themeMode.collectAsState()
+            val hapticEnabled by viewModel.hapticEnabled.collectAsState()
+            val hapticIntensity by viewModel.hapticIntensity.collectAsState()
+            
+            MuscuAppTheme(
+                themeMode = themeMode,
+                hapticEnabled = hapticEnabled,
+                hapticIntensity = hapticIntensity
+            ) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
+                    color = MuscuTheme.colors.background
                 ) {
                     val navController = rememberNavController()
                     Box(modifier = Modifier.fillMaxSize()) {
@@ -79,6 +95,7 @@ class MainActivity : ComponentActivity() {
                             composable("home") {
                                 HomeScreen(
                                     onWorkoutClick = { id -> navController.navigate("detail/$id") },
+                                    onLiveClick = { id -> navController.navigate("live/$id") },
                                     onStatsClick = { navController.navigate("stats") },
                                     onCalendarClick = { navController.navigate("calendar") }
                                 )
@@ -173,80 +190,82 @@ fun GlobalDraggableTimer(
     val currentSessionId = WorkoutTimerService.currentSessionId.longValue
     val context = androidx.compose.ui.platform.LocalContext.current
 
+    // Utilisation de rememberUpdatedState pour que le detectDragGestures (pointerInput(Unit))
+    // utilise toujours les dernières valeurs sans redémarrer le pointerInput.
+    val updatedX by rememberUpdatedState(currentOffsetX)
+    val updatedY by rememberUpdatedState(currentOffsetY)
+
     AnimatedVisibility(
         visible = isTimerRunning || isAlarmPlaying,
         enter = fadeIn() + scaleIn(),
         exit = fadeOut() + scaleOut()
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isAlarmPlaying) MaterialTheme.colorScheme.errorContainer 
-                                    else MaterialTheme.colorScheme.primaryContainer
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 12.dp),
-                shape = MaterialTheme.shapes.medium,
+            Box(
                 modifier = Modifier
-                    .offset { IntOffset(currentOffsetX.roundToInt(), currentOffsetY.roundToInt()) }
-                    .padding(16.dp)
+                    .offset { IntOffset(updatedX.roundToInt(), updatedY.roundToInt()) }
                     .align(Alignment.BottomCenter)
+                    .padding(16.dp)
                     .pointerInput(Unit) {
                         detectDragGestures { change, dragAmount ->
                             change.consume()
-                            onPositionChange(currentOffsetX + dragAmount.x, currentOffsetY + dragAmount.y)
+                            onPositionChange(updatedX + dragAmount.x, updatedY + dragAmount.y)
                         }
                     }
-                    .clickable {
+            ) {
+                MuscuCard(
+                    borderColor = if (isAlarmPlaying) MuscuTheme.colors.error else Color.Transparent,
+                    onClick = {
                         if (currentSessionId != -1L) {
                             navController.navigate("live/$currentSessionId")
                         }
                     }
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        imageVector = if (isAlarmPlaying) Icons.Default.NotificationsActive else Icons.Default.Timer, 
-                        contentDescription = null, 
-                        tint = if (isAlarmPlaying) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                    )
-                    Column {
-                        Text(
-                            text = if (isAlarmPlaying) "FINI !" else "Repos", 
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isAlarmPlaying) MaterialTheme.colorScheme.error else Color.Unspecified
-                        )
-                        if (!isAlarmPlaying) {
-                            Text(
-                                String.format("%02d:%02d", timerSeconds / 60, timerSeconds % 60),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        } else {
-                            Text(
-                                "STOP",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        }
-                    }
-                    IconButton(
-                        onClick = { 
-                            val action = if (isAlarmPlaying) "STOP_ALARM" else "CANCEL_TIMER"
-                            context.startService(Intent(context, WorkoutTimerService::class.java).apply { this.action = action })
-                        },
-                        modifier = Modifier.size(32.dp)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Close, 
-                            contentDescription = "Arrêter", 
-                            modifier = Modifier.size(20.dp),
-                            tint = if (isAlarmPlaying) MaterialTheme.colorScheme.error else Color.Unspecified
+                            imageVector = if (isAlarmPlaying) Icons.Default.NotificationsActive else Icons.Default.Timer, 
+                            contentDescription = null, 
+                            tint = if (isAlarmPlaying) MuscuTheme.colors.error else MuscuTheme.colors.primary
                         )
+                        Column {
+                            Text(
+                                text = if (isAlarmPlaying) "FINI !" else "Repos", 
+                                style = MuscuTheme.typography.labelSmall,
+                                color = if (isAlarmPlaying) MuscuTheme.colors.error else MuscuTheme.colors.textSecondary
+                            )
+                            if (!isAlarmPlaying) {
+                                Text(
+                                    String.format(Locale.getDefault(), "%02d:%02d", timerSeconds / 60, timerSeconds % 60),
+                                    style = MuscuTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MuscuTheme.colors.primary
+                                )
+                            } else {
+                                Text(
+                                    "STOP",
+                                    style = MuscuTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MuscuTheme.colors.error
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { 
+                                val action = if (isAlarmPlaying) "STOP_ALARM" else "CANCEL_TIMER"
+                                context.startService(Intent(context, WorkoutTimerService::class.java).apply { this.action = action })
+                            },
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Close, 
+                                contentDescription = "Arrêter", 
+                                modifier = Modifier.size(20.dp),
+                                tint = if (isAlarmPlaying) MuscuTheme.colors.error else MuscuTheme.colors.textPrimary
+                            )
+                        }
                     }
                 }
             }

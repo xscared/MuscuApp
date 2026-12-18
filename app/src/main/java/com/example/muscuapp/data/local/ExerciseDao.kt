@@ -40,23 +40,38 @@ interface ExerciseDao {
     @Update
     suspend fun updateExercise(exercise: ExerciseEntity)
 
-    @Query("SELECT name FROM exercises WHERE id = :exerciseId")
-    suspend fun getExerciseNameById(exerciseId: Long): String?
+    @Query("SELECT exerciseDefinitionId FROM exercises WHERE id = :exerciseId")
+    suspend fun getExerciseDefinitionIdById(exerciseId: Long): String?
 
-    @Query("UPDATE exercises SET weight = :weight, reps = :reps WHERE name = :name")
-    suspend fun syncExerciseDataByName(name: String, weight: Float, reps: Int)
+    @Query("SELECT id FROM exercises WHERE exerciseDefinitionId = :exerciseDefinitionId")
+    suspend fun getExerciseIdsByDefinition(exerciseDefinitionId: String): List<Long>
 
-    @Query("UPDATE exercises SET weight = :weight, reps = :reps, sets = :sets WHERE name = :name")
-    suspend fun syncExerciseAllDataByName(name: String, weight: Float, reps: Int, sets: Int)
+    @Query("UPDATE exercises SET name = :name, category = :category WHERE exerciseDefinitionId = :exerciseDefinitionId")
+    suspend fun syncExerciseDetailsByDefinition(exerciseDefinitionId: String, name: String, category: String)
 
-    @Query("UPDATE exercise_sets SET weight = :weight, reps = :reps WHERE exerciseId IN (SELECT id FROM exercises WHERE name = :name)")
-    suspend fun syncSetsByExerciseName(name: String, weight: Float, reps: Int)
+    @Query("UPDATE exercise_sets SET weight = :weight, reps = :reps WHERE `order` = :order AND isWarmup = :isWarmup AND exerciseId IN (SELECT id FROM exercises WHERE exerciseDefinitionId = :exerciseDefinitionId)")
+    suspend fun syncSetByDefinitionOrderAndWarmup(exerciseDefinitionId: String, order: Int, isWarmup: Boolean, weight: Float, reps: Int)
+
+    @Query("""
+        UPDATE exercises
+        SET
+            sets = (SELECT COUNT(*) FROM exercise_sets WHERE exerciseId = exercises.id AND isWarmup = 0),
+            weight = COALESCE((SELECT MAX(weight) FROM exercise_sets WHERE exerciseId = exercises.id AND isWarmup = 0), 0),
+            reps = COALESCE((
+                SELECT MAX(reps)
+                FROM exercise_sets
+                WHERE exerciseId = exercises.id
+                    AND isWarmup = 0
+                    AND weight = COALESCE((SELECT MAX(weight) FROM exercise_sets WHERE exerciseId = exercises.id AND isWarmup = 0), 0)
+            ), 0)
+        WHERE exerciseDefinitionId = :exerciseDefinitionId
+    """)
+    suspend fun refreshExerciseSummariesByDefinition(exerciseDefinitionId: String)
 
     @Transaction
     suspend fun updateExerciseWithSync(exercise: ExerciseEntity) {
         updateExercise(exercise)
-        syncExerciseAllDataByName(exercise.name, exercise.weight, exercise.reps, exercise.sets)
-        syncSetsByExerciseName(exercise.name, exercise.weight, exercise.reps)
+        syncExerciseDetailsByDefinition(exercise.exerciseDefinitionId, exercise.name, exercise.category)
     }
 
     @Query("SELECT MAX(weight) FROM exercises WHERE name = :name")
@@ -66,17 +81,89 @@ interface ExerciseDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSet(set: ExerciseSetEntity): Long
 
+    @Query("SELECT * FROM exercise_sets WHERE exerciseId = :exerciseId")
+    suspend fun getSetsForExerciseOnce(exerciseId: Long): List<ExerciseSetEntity>
+
     @Update
     suspend fun updateSet(set: ExerciseSetEntity)
 
     @Transaction
     suspend fun updateSetWithSync(set: ExerciseSetEntity) {
         updateSet(set)
-        val name = getExerciseNameById(set.exerciseId)
-        if (name != null) {
-            syncExerciseDataByName(name, set.weight, set.reps)
-            syncSetsByExerciseName(name, set.weight, set.reps)
+        val exerciseDefinitionId = getExerciseDefinitionIdById(set.exerciseId)
+        if (exerciseDefinitionId != null) {
+            syncSetByDefinitionOrderAndWarmup(exerciseDefinitionId, set.order, set.isWarmup, set.weight, set.reps)
+            refreshExerciseSummariesByDefinition(exerciseDefinitionId)
         }
+    }
+
+    @Transaction
+    suspend fun replaceExerciseSetsWithSync(
+        exerciseId: Long,
+        desiredSets: List<ExerciseSetEntity>
+    ) {
+        val exerciseDefinitionId = getExerciseDefinitionIdById(exerciseId) ?: return
+        val desiredRegularSets = desiredSets.filterNot { it.isWarmup }
+        val desiredWarmupSets = desiredSets.filter { it.isWarmup }
+
+        getExerciseIdsByDefinition(exerciseDefinitionId).forEach { linkedExerciseId ->
+            val existingSets = getSetsForExerciseOnce(linkedExerciseId)
+            reconcileSetType(
+                linkedExerciseId = linkedExerciseId,
+                desiredSets = desiredRegularSets,
+                existingSets = existingSets.filterNot { it.isWarmup },
+                isWarmup = false
+            )
+            reconcileSetType(
+                linkedExerciseId = linkedExerciseId,
+                desiredSets = desiredWarmupSets,
+                existingSets = existingSets.filter { it.isWarmup },
+                isWarmup = true
+            )
+        }
+
+        refreshExerciseSummariesByDefinition(exerciseDefinitionId)
+    }
+
+    private suspend fun reconcileSetType(
+        linkedExerciseId: Long,
+        desiredSets: List<ExerciseSetEntity>,
+        existingSets: List<ExerciseSetEntity>,
+        isWarmup: Boolean
+    ) {
+        val sortedExistingSets = existingSets.sortedWith(
+            compareBy<ExerciseSetEntity> { it.order }
+                .thenBy { it.timestamp }
+                .thenBy { it.setId }
+        )
+
+        desiredSets.forEachIndexed { index, desiredSet ->
+            val existingSet = sortedExistingSets.getOrNull(index)
+            if (existingSet == null) {
+                insertSet(
+                    ExerciseSetEntity(
+                        exerciseId = linkedExerciseId,
+                        reps = desiredSet.reps,
+                        weight = desiredSet.weight,
+                        isWarmup = isWarmup,
+                        order = index
+                    )
+                )
+            } else {
+                updateSet(
+                    existingSet.copy(
+                        reps = desiredSet.reps,
+                        weight = desiredSet.weight,
+                        isWarmup = isWarmup,
+                        order = index
+                    )
+                )
+            }
+        }
+
+        sortedExistingSets
+            .drop(desiredSets.size)
+            .forEach { deleteSet(it) }
     }
 
     @Delete
@@ -90,6 +177,10 @@ interface ExerciseDao {
     @Query("SELECT * FROM workout_templates")
     fun getAllTemplates(): Flow<List<TemplateWithExercises>>
 
+    @Transaction
+    @Query("SELECT * FROM workout_templates")
+    suspend fun getAllTemplatesOnce(): List<TemplateWithExercises>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTemplate(template: WorkoutTemplateEntity): Long
 
@@ -97,26 +188,34 @@ interface ExerciseDao {
     suspend fun insertTemplateExercise(exercise: TemplateExerciseEntity): Long
 
     // --- Import / Export ---
-    @Query("SELECT * FROM workout_sessions")
-    suspend fun dumpSessions(): List<WorkoutSessionEntity>
-
-    @Query("SELECT * FROM exercises")
-    suspend fun dumpExercises(): List<ExerciseEntity>
-
-    @Query("SELECT * FROM exercise_sets")
-    suspend fun dumpSets(): List<ExerciseSetEntity>
-
-    @Query("SELECT * FROM workout_templates")
-    suspend fun dumpTemplates(): List<WorkoutTemplateEntity>
-
-    @Query("SELECT * FROM template_exercises")
-    suspend fun dumpTemplateExercises(): List<TemplateExerciseEntity>
-
     @Query("DELETE FROM workout_sessions")
     suspend fun clearSessions()
 
     @Query("DELETE FROM workout_templates")
     suspend fun clearTemplates()
+
+    @Transaction
+    suspend fun clearAllData() {
+        clearSessions()
+        clearTemplates()
+    }
+
+    @Transaction
+    suspend fun restoreDatabase(
+        sessions: List<WorkoutSessionEntity>,
+        exercises: List<ExerciseEntity>,
+        sets: List<ExerciseSetEntity>,
+        templates: List<WorkoutTemplateEntity>,
+        templateExercises: List<TemplateExerciseEntity>,
+    ) {
+        clearAllData()
+        
+        insertSessionsRaw(sessions)
+        insertExercisesRaw(exercises)
+        insertSetsRaw(sets)
+        insertTemplatesRaw(templates)
+        insertTemplateExercisesRaw(templateExercises)
+    }
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSessionsRaw(sessions: List<WorkoutSessionEntity>)
@@ -132,22 +231,4 @@ interface ExerciseDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertTemplateExercisesRaw(templateExercises: List<TemplateExerciseEntity>)
-
-    @Transaction
-    suspend fun restoreDatabase(
-        sessions: List<WorkoutSessionEntity>,
-        exercises: List<ExerciseEntity>,
-        sets: List<ExerciseSetEntity>,
-        templates: List<WorkoutTemplateEntity>,
-        templateExercises: List<TemplateExerciseEntity>
-    ) {
-        clearSessions() // Cascades exercises and sets due to ForeignKey
-        clearTemplates() // Cascades templateExercises due to ForeignKey
-        
-        insertSessionsRaw(sessions)
-        insertExercisesRaw(exercises)
-        insertSetsRaw(sets)
-        insertTemplatesRaw(templates)
-        insertTemplateExercisesRaw(templateExercises)
-    }
 }

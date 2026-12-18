@@ -11,7 +11,7 @@ import androidx.room.RoomDatabase
         TemplateExerciseEntity::class,
         ExerciseSetEntity::class
     ], 
-    version = 8,
+    version = 11,
     exportSchema = false
 )
 abstract class ExerciseDatabase : RoomDatabase() {

@@ -5,6 +5,8 @@
 /.idea/libraries
 /.idea/modules.xml
 /.idea/workspace.xml
+/.idea/deploymentTargetSelector.xml
+/.idea/appInsightsSettings.xml
 /.idea/navEditor.xml
 /.idea/assetWizardSettings.xml
 /.idea/deviceManager.xml
@@ -16,3 +18,4 @@
 local.properties
 *.apk
 *.idsig
+/app/release/
