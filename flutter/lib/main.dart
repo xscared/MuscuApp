@@ -7,10 +7,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 part 'programmes.dart';
+part 'i18n.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ReglagesRepos.charger();
+  await Langue.charger();
   runApp(const MuscuApp());
 }
 
@@ -187,7 +189,7 @@ class BulleRepos extends StatelessWidget {
           builder: (context, pause, _) => Padding(
             padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Text('REPOS', style: _label),
+              Text(tr('REPOS'), style: _label),
               const SizedBox(height: 8),
               Text(fmtDuree(TimerRepos.restant),
                   style: const TextStyle(
@@ -208,7 +210,7 @@ class BulleRepos extends StatelessWidget {
                 Expanded(
                     child: OutlinedButton(
                   onPressed: () => TimerRepos.lancer(TimerRepos.restant + 30),
-                  child: const Text('+30 s'),
+                  child: Text(tr('+30 s')),
                 )),
                 const SizedBox(width: 8),
                 Expanded(
@@ -219,7 +221,7 @@ class BulleRepos extends StatelessWidget {
                     TimerRepos.arreter();
                     Navigator.pop(context);
                   },
-                  child: const Text('ARRÊTER',
+                  child: Text(tr('ARRÊTER'),
                       style: TextStyle(fontWeight: FontWeight.w900)),
                 )),
               ]),
@@ -290,7 +292,7 @@ Future<int?> choisirDuree(BuildContext context, int initial, String titre) {
       builder: (context, setS) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(titre.toUpperCase(), style: _label),
+          Text(tr(titre).toUpperCase(), style: _label),
           const SizedBox(height: 12),
           Text(fmtDuree(sec),
               style: const TextStyle(
@@ -312,7 +314,7 @@ Future<int?> choisirDuree(BuildContext context, int initial, String titre) {
                   foregroundColor: C.noir,
                   minimumSize: const Size.fromHeight(52)),
               onPressed: () => Navigator.pop(context, sec),
-              child: const Text('VALIDER',
+              child: Text(tr('VALIDER'),
                   style: TextStyle(fontWeight: FontWeight.w900))),
         ]),
       ),
@@ -324,7 +326,10 @@ class MuscuApp extends StatelessWidget {
   const MuscuApp({super.key});
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
+    return ValueListenableBuilder<String>(
+      valueListenable: Langue.code,
+      builder: (context, code, _) => MaterialApp(
+      locale: Locale(code),
       navigatorKey: navigateurMuscu,
       title: 'MuscuApp',
       debugShowCheckedModeBanner: false,
@@ -354,7 +359,72 @@ class MuscuApp extends StatelessWidget {
         ),
       ),
       builder: (context, child) => BulleRepos(child: child!),
-      home: const Coquille(),
+      home: Langue.premierLancement
+          ? ChoixLangue(key: ValueKey('langue-$code'))
+          : Coquille(key: ValueKey('app-$code')),
+      ),
+    );
+  }
+}
+
+/// Premier lancement (app fraîchement téléchargée) : choix de la langue,
+/// puis page d'accueil. Ensuite, modifiable dans Réglages.
+class ChoixLangue extends StatelessWidget {
+  const ChoixLangue({super.key});
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 28, 20, 28),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('MUSCUAPP',
+                  style: TextStyle(
+                      color: C.blanc,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 2)),
+              const Spacer(),
+              Text(tr('Choisis ta langue'),
+                  style: const TextStyle(
+                      color: C.blanc,
+                      fontSize: 40,
+                      fontWeight: FontWeight.w900,
+                      height: 1)),
+              const SizedBox(height: 8),
+              const Text('Choose your language · Elige tu idioma',
+                  style: TextStyle(color: C.gris, fontSize: 14)),
+              const SizedBox(height: 28),
+              for (final e in Langue.disponibles.entries)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: OutlinedButton(
+                      onPressed: () => Langue.choisir(e.key),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: C.blanc,
+                        side: const BorderSide(color: C.ligne),
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.symmetric(horizontal: 18),
+                        shape: const RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.all(Radius.circular(4))),
+                      ),
+                      child: Text(e.value,
+                          style: const TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w800)),
+                    ),
+                  ),
+                ),
+              const Spacer(),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -892,9 +962,9 @@ class _CoquilleState extends State<Coquille> {
       builder: (context) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('AJOUTER « ${suggestion.titre.toUpperCase()} »', style: _label),
+          Text(tr('AJOUTER « ${suggestion.titre.toUpperCase()} »'), style: _label),
           const SizedBox(height: 6),
-          const Text('Quel jour dans ton programme ?',
+          Text(tr('Quel jour dans ton programme ?'),
               style: TextStyle(
                   color: C.blanc, fontSize: 17, fontWeight: FontWeight.w800)),
           if (suggestion.jambesLourdes) ...[
@@ -909,7 +979,7 @@ class _CoquilleState extends State<Coquille> {
             ListTile(
               key: Key('suggestion-jour-$i'),
               contentPadding: EdgeInsets.zero,
-              title: Text(joursLongs[i - 1],
+              title: Text(tr(joursLongs[i - 1]),
                   style: const TextStyle(
                       color: C.blanc, fontWeight: FontWeight.w800)),
               trailing: Text(
@@ -974,7 +1044,7 @@ class _CoquilleState extends State<Coquille> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: C.surface,
-        title: Text('Adopter « ${pack.titre} » ?',
+        title: Text(tr('Adopter « ${pack.titre} » ?'),
             style:
                 const TextStyle(color: C.blanc, fontWeight: FontWeight.w900)),
         content: Text(
@@ -986,7 +1056,7 @@ class _CoquilleState extends State<Coquille> {
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('ANNULER',
+              child: Text(tr('ANNULER'),
                   style:
                       TextStyle(color: C.gris, fontWeight: FontWeight.w800))),
           FilledButton(
@@ -994,7 +1064,7 @@ class _CoquilleState extends State<Coquille> {
               onPressed: () => Navigator.pop(context, true),
               style: FilledButton.styleFrom(
                   backgroundColor: C.volt, foregroundColor: C.noir),
-              child: const Text('ADOPTER LE PACK',
+              child: Text(tr('ADOPTER LE PACK'),
                   style: TextStyle(fontWeight: FontWeight.w900))),
         ],
       ),
@@ -1097,7 +1167,7 @@ class _CoquilleState extends State<Coquille> {
     return NavigationDestination(
       icon: Icon(off, color: C.grisFonce),
       selectedIcon: Icon(on, color: C.volt),
-      label: label,
+      label: tr(label),
     );
   }
 
@@ -1137,18 +1207,18 @@ class Accueil extends StatelessWidget {
       padding: EdgeInsets.zero,
       children: [
         // Barre supérieure sobre, façon Nike : wordmark + prénom.
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(20, 18, 20, 14),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('MUSCU',
+              Text(tr('MUSCU'),
                   style: TextStyle(
                       color: C.blanc,
                       fontSize: 17,
                       fontWeight: FontWeight.w900,
                       letterSpacing: 2)),
-              Text('ARSENE', style: _label),
+              Text(tr('ARSENE'), style: _label),
             ],
           ),
         ),
@@ -1180,12 +1250,12 @@ class Accueil extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                      'AUJOURD’HUI · ${joursPreferes[DateTime.now().weekday] ?? 'REPOS'}'
+                      '${tr('AUJOURD’HUI')} · ${tr(joursPreferes[DateTime.now().weekday] ?? 'REPOS')}'
                           .toUpperCase(),
                       style: _label),
                   const SizedBox(height: 8),
                   Text(
-                      (joursPreferes[DateTime.now().weekday] ?? 'Haut 1')
+                      tr(joursPreferes[DateTime.now().weekday] ?? 'Haut 1')
                           .toUpperCase()
                           .replaceAll(' ', '\n'),
                       style: TextStyle(
@@ -1195,7 +1265,7 @@ class Accueil extends StatelessWidget {
                           letterSpacing: -1,
                           height: .95)),
                   const SizedBox(height: 10),
-                  const Text('Ton programme Haut / Bas — 4 séances',
+                  Text(tr('Ton programme Haut / Bas — 4 séances'),
                       style: TextStyle(color: Color(0xFFD8D8D8), fontSize: 14)),
                   const SizedBox(height: 18),
                   SizedBox(
@@ -1213,7 +1283,7 @@ class Accueil extends StatelessWidget {
                             fontWeight: FontWeight.w800,
                             letterSpacing: .4),
                       ),
-                      child: const Text('COMMENCER LA SÉANCE'),
+                      child: Text(tr('COMMENCER LA SÉANCE')),
                     ),
                   ),
                 ],
@@ -1229,7 +1299,7 @@ class Accueil extends StatelessWidget {
             child: OutlinedButton.icon(
               onPressed: onNouvelle,
               icon: const Icon(Icons.add, size: 20),
-              label: const Text('NOUVELLE SÉANCE'),
+              label: Text(tr('NOUVELLE SÉANCE')),
               style: OutlinedButton.styleFrom(
                 foregroundColor: C.volt,
                 side: const BorderSide(color: C.volt, width: 1.4),
@@ -1253,7 +1323,7 @@ class Accueil extends StatelessWidget {
               key: const Key('ouvrir-programmes'),
               onPressed: onProgrammes,
               icon: const Icon(Icons.grid_view_rounded, size: 20),
-              label: const Text('PROGRAMMES · SALLE / MAISON · PPL · SPLIT'),
+              label: Text(tr('PROGRAMMES · SALLE / MAISON · PPL · SPLIT')),
               style: FilledButton.styleFrom(
                 backgroundColor: C.surface,
                 foregroundColor: C.blanc,
@@ -1268,13 +1338,13 @@ class Accueil extends StatelessWidget {
             ),
           ),
         ),
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(20, 28, 20, 6),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Flexible(child: Text('TON PROGRAMME', style: _label)),
-              Text('MAR · MER · VEN · SAM',
+              Flexible(child: Text(tr('TON PROGRAMME'), style: _label)),
+              Text(tr('MAR · MER · VEN · SAM'),
                   style: TextStyle(
                       color: C.volt,
                       fontSize: 11,
@@ -1322,13 +1392,13 @@ class Accueil extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('${s.date.day}',
+                  Text(tr('${s.date.day}'),
                       style: const TextStyle(
                           color: C.blanc,
                           fontSize: 24,
                           fontWeight: FontWeight.w800,
                           height: 1)),
-                  Text(mois[s.date.month - 1], style: _label),
+                  Text(tr(mois[s.date.month - 1]), style: _label),
                 ],
               ),
             ),
@@ -1336,14 +1406,14 @@ class Accueil extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(s.titre.toUpperCase(),
+                  Text(tr(s.titre).toUpperCase(),
                       style: const TextStyle(
                           color: C.blanc,
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
                           letterSpacing: .3)),
                   const SizedBox(height: 3),
-                  Text('${s.exercices.length} exercices · ${s.dureeMin} min',
+                  Text(tr('${s.exercices.length} exercices · ${s.dureeMin} min'),
                       style: const TextStyle(color: C.gris, fontSize: 13)),
                 ],
               ),
@@ -1367,13 +1437,13 @@ class SectionSuggestions extends StatelessWidget {
   Widget build(BuildContext context) {
     final now = DateTime.now();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const Padding(
+      Padding(
         padding: EdgeInsets.fromLTRB(20, 28, 20, 6),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Flexible(child: Text('SUGGESTIONS', style: _label)),
-            Text('PRÊTES À LANCER',
+            Flexible(child: Text(tr('SUGGESTIONS'), style: _label)),
+            Text(tr('PRÊTES À LANCER'),
                 style: TextStyle(
                     color: C.volt,
                     fontSize: 11,
@@ -1427,7 +1497,7 @@ class CarteSuggestion extends StatelessWidget {
           Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(suggestion.titre.toUpperCase(),
+              Text(tr(suggestion.titre).toUpperCase(),
                   style: const TextStyle(
                       color: C.blanc,
                       fontSize: 20,
@@ -1443,11 +1513,11 @@ class CarteSuggestion extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.2)),
               const SizedBox(height: 4),
-              Text(suggestion.muscles,
+              Text(tr(suggestion.muscles),
                   style: const TextStyle(color: C.gris, fontSize: 13)),
               if (badge != null) ...[
                 const SizedBox(height: 6),
-                Text(badge!,
+                Text(tr(badge!),
                     style: const TextStyle(
                         color: C.blanc,
                         fontSize: 10,
@@ -1465,7 +1535,7 @@ class CarteSuggestion extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 5),
             child: Row(children: [
               Expanded(
-                  child: Text(parSlug(e.slug).nom,
+                  child: Text(tr(parSlug(e.slug).nom),
                       style: const TextStyle(color: C.blanc, fontSize: 14))),
               Text(e.prescription,
                   style: const TextStyle(
@@ -1491,7 +1561,7 @@ class CarteSuggestion extends StatelessWidget {
                   textStyle: const TextStyle(
                       fontSize: 14, fontWeight: FontWeight.w900),
                 ),
-                child: const Text('LANCER'),
+                child: Text(tr('LANCER')),
               ),
             ),
           ),
@@ -1511,7 +1581,7 @@ class CarteSuggestion extends StatelessWidget {
                   textStyle: const TextStyle(
                       fontSize: 11, fontWeight: FontWeight.w800),
                 ),
-                child: const Text('AJOUTER À MON PROGRAMME',
+                child: Text(tr('AJOUTER À MON PROGRAMME'),
                     textAlign: TextAlign.center),
               ),
             ),
@@ -1534,7 +1604,7 @@ class SuggestionsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('SUGGESTIONS',
+        title: Text(tr('SUGGESTIONS'),
             style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5)),
       ),
       body: ListView(children: [
@@ -1609,7 +1679,7 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
       appBar: AppBar(
         backgroundColor: C.noir,
         foregroundColor: C.blanc,
-        title: const Text('NOUVELLE SÉANCE',
+        title: Text(tr('NOUVELLE SÉANCE'),
             style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5)),
       ),
       body: ListView(
@@ -1629,7 +1699,7 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
                           onAjouter: widget.onAjouterSuggestion!)),
                 ),
                 icon: const Icon(Icons.bolt, size: 20),
-                label: const Text('VOIR LES SUGGESTIONS'),
+                label: Text(tr('VOIR LES SUGGESTIONS')),
                 style: OutlinedButton.styleFrom(
                   foregroundColor: C.volt,
                   side: const BorderSide(color: C.volt, width: 1.4),
@@ -1642,13 +1712,13 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
             ),
             const SizedBox(height: 24),
           ],
-          const Text('NOM DE LA SÉANCE', style: _label),
+          Text(tr('NOM DE LA SÉANCE'), style: _label),
           const SizedBox(height: 8),
           TextField(
             controller: _nom,
             style: const TextStyle(color: C.blanc, fontSize: 17),
-            decoration: const InputDecoration(
-              hintText: 'Ex. Haut 3, Bras, Séance libre…',
+            decoration: InputDecoration(
+              hintText: tr('Ex. Haut 3, Bras, Séance libre…'),
               hintStyle: TextStyle(color: C.grisFonce),
               enabledBorder:
                   OutlineInputBorder(borderSide: BorderSide(color: C.ligne)),
@@ -1657,7 +1727,7 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
             ),
           ),
           const SizedBox(height: 24),
-          const Text('PARTIR DE', style: _label),
+          Text(tr('PARTIR DE'), style: _label),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final s in ['Libre', ...programme.keys])
@@ -1674,7 +1744,7 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
               ),
           ]),
           const SizedBox(height: 24),
-          const Text('JOUR', style: _label),
+          Text(tr('JOUR'), style: _label),
           const SizedBox(height: 10),
           Row(children: [
             for (var i = 1; i <= 7; i++)
@@ -1682,7 +1752,7 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
                 child: Padding(
                   padding: const EdgeInsets.only(right: 4),
                   child: ChoiceChip(
-                    label: Text(jours[i - 1]),
+                    label: Text(tr(jours[i - 1])),
                     selected: _jour == i,
                     onSelected: (_) => setState(() => _jour = i),
                     selectedColor: C.volt,
@@ -1709,7 +1779,7 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final cat in categories)
               ChoiceChip(
-                label: Text(cat),
+                label: Text(tr(cat)),
                 selected: _categorie == cat,
                 onSelected: (_) => setState(() => _categorie = cat),
                 selectedColor: C.blanc,
@@ -1731,10 +1801,10 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
               contentPadding: EdgeInsets.zero,
               secondary: Image.asset(e.photo,
                   width: 52, height: 52, fit: BoxFit.cover),
-              title: Text(e.nom,
+              title: Text(tr(e.nom),
                   style: const TextStyle(
                       color: C.blanc, fontWeight: FontWeight.w700)),
-              subtitle: Text('${e.categorie} · ${e.muscles}',
+              subtitle: Text(tr('${e.categorie} · ${e.muscles}'),
                   style: const TextStyle(color: C.gris, fontSize: 12)),
             ),
         ],
@@ -1794,9 +1864,9 @@ class _BibliothequeState extends State<Bibliotheque> {
     return ListView(
       padding: EdgeInsets.zero,
       children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(20, 22, 20, 4),
-          child: Text('EXERCICES',
+          child: Text(tr('EXERCICES'),
               style: TextStyle(
                   color: C.blanc,
                   fontSize: 32,
@@ -1829,7 +1899,7 @@ class _BibliothequeState extends State<Bibliotheque> {
                         ),
                       ),
                     ),
-                    child: Text(c.toUpperCase(),
+                    child: Text(tr(c).toUpperCase(),
                         style: TextStyle(
                           color: filtre == c ? C.blanc : C.grisFonce,
                           fontSize: 13,
@@ -1860,13 +1930,13 @@ class _BibliothequeState extends State<Bibliotheque> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(e.nom,
+                        Text(tr(e.nom),
                             style: const TextStyle(
                                 color: C.blanc,
                                 fontSize: 16,
                                 fontWeight: FontWeight.w700)),
                         const SizedBox(height: 3),
-                        Text('${e.categorie} · ${e.muscles}',
+                        Text(tr('${e.categorie} · ${e.muscles}'),
                             style:
                                 const TextStyle(color: C.gris, fontSize: 13)),
                       ],
@@ -1929,9 +1999,9 @@ class FicheExercice extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(def.categorie.toUpperCase(), style: _label),
+                    Text(tr(def.categorie).toUpperCase(), style: _label),
                     const SizedBox(height: 6),
-                    Text(def.nom.toUpperCase(),
+                    Text(tr(def.nom).toUpperCase(),
                         style: const TextStyle(
                             color: C.blanc,
                             fontSize: 34,
@@ -1948,12 +2018,12 @@ class FicheExercice extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('MUSCLES CIBLÉS', style: _label),
+                Text(tr('MUSCLES CIBLÉS'), style: _label),
                 const SizedBox(height: 6),
-                Text(def.muscles,
+                Text(tr(def.muscles),
                     style: const TextStyle(color: C.blanc, fontSize: 16)),
                 const SizedBox(height: 28),
-                const Text('DÉMONSTRATION', style: _label),
+                Text(tr('DÉMONSTRATION'), style: _label),
                 const SizedBox(height: 10),
                 // Vidéo silhouette du mouvement (assets/videos/) :
                 // brancher video_player sur def.videoUrl pour la lecture.
@@ -1971,7 +2041,7 @@ class FicheExercice extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 28),
-                const Text('EXÉCUTION', style: _label),
+                Text(tr('EXÉCUTION'), style: _label),
                 const SizedBox(height: 12),
                 _etape('01',
                     'Échauffe-toi avec une série légère, sans aller à l’échec.'),
@@ -1998,7 +2068,7 @@ class FicheExercice extends StatelessWidget {
                     color: C.volt, fontSize: 15, fontWeight: FontWeight.w800)),
             const SizedBox(width: 16),
             Expanded(
-              child: Text(texte,
+              child: Text(tr(texte),
                   style: const TextStyle(
                       color: Color(0xFFD8D8D8), fontSize: 15, height: 1.45)),
             ),
@@ -2069,7 +2139,7 @@ class _SeanceLiveState extends State<SeanceLive> {
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: C.surface,
-        title: const Text('Terminer la séance ?',
+        title: Text(tr('Terminer la séance ?'),
             style: TextStyle(color: C.blanc, fontWeight: FontWeight.w800)),
         content: Text(
             '${widget.seance.titre} · $_duree\n'
@@ -2080,14 +2150,14 @@ class _SeanceLiveState extends State<SeanceLive> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('ANNULER',
+            child: Text(tr('ANNULER'),
                 style: TextStyle(color: C.gris, fontWeight: FontWeight.w800)),
           ),
           FilledButton(
             style: FilledButton.styleFrom(
                 backgroundColor: C.volt, foregroundColor: C.noir),
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('TERMINER ET ENREGISTRER',
+            child: Text(tr('TERMINER ET ENREGISTRER'),
                 style: TextStyle(fontWeight: FontWeight.w900)),
           ),
         ],
@@ -2110,7 +2180,7 @@ class _SeanceLiveState extends State<SeanceLive> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.seance.titre.toUpperCase(),
+        title: Text(tr(widget.seance.titre).toUpperCase(),
             style: const TextStyle(
                 fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: .5)),
         actions: [
@@ -2123,7 +2193,7 @@ class _SeanceLiveState extends State<SeanceLive> {
           ),
           TextButton(
             onPressed: _confirmerTerminer,
-            child: const Text('TERMINER',
+            child: Text(tr('TERMINER'),
                 style: TextStyle(
                     color: C.volt,
                     fontWeight: FontWeight.w800,
@@ -2187,7 +2257,7 @@ class _SeanceLiveState extends State<SeanceLive> {
           child: Row(
             children: [
               Expanded(
-                child: Text(ex.def.nom,
+                child: Text(tr(ex.def.nom),
                     style: const TextStyle(
                         color: C.blanc,
                         fontSize: 19,
@@ -2202,14 +2272,14 @@ class _SeanceLiveState extends State<SeanceLive> {
           ),
         ),
         // En-tête du tableau, façon Hevy/Strong.
-        const Padding(
+        Padding(
           padding: EdgeInsets.symmetric(horizontal: 20),
           child: Row(
             children: [
-              SizedBox(width: 44, child: Text('SÉRIE', style: _label)),
-              Expanded(child: Text('PRÉCÉDENT', style: _label)),
-              SizedBox(width: 86, child: Text('KG', style: _label)),
-              SizedBox(width: 52, child: Text('REPS', style: _label)),
+              SizedBox(width: 44, child: Text(tr('SÉRIE'), style: _label)),
+              Expanded(child: Text(tr('PRÉCÉDENT'), style: _label)),
+              SizedBox(width: 86, child: Text(tr('KG'), style: _label)),
+              SizedBox(width: 52, child: Text(tr('REPS'), style: _label)),
               SizedBox(width: 40),
             ],
           ),
@@ -2222,7 +2292,7 @@ class _SeanceLiveState extends State<SeanceLive> {
             onPressed: () => setState(() => ex.series.add(Serie())),
             style: TextButton.styleFrom(
                 foregroundColor: C.gris, padding: EdgeInsets.zero),
-            child: const Text('+ AJOUTER UNE SÉRIE',
+            child: Text(tr('+ AJOUTER UNE SÉRIE'),
                 style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -2277,7 +2347,7 @@ class _SeanceLiveState extends State<SeanceLive> {
           ),
           SizedBox(
             width: 52,
-            child: Text('${s.reps}',
+            child: Text(tr('${s.reps}'),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                     color: C.blanc,
@@ -2358,7 +2428,7 @@ class Calendrier extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
       children: [
-        const Text('CALENDRIER',
+        Text(tr('CALENDRIER'),
             style: TextStyle(
                 color: C.blanc,
                 fontSize: 32,
@@ -2375,7 +2445,7 @@ class Calendrier extends StatelessWidget {
           child: OutlinedButton.icon(
             onPressed: onNouvelle,
             icon: const Icon(Icons.add, size: 20),
-            label: const Text('NOUVELLE SÉANCE'),
+            label: Text(tr('NOUVELLE SÉANCE')),
             style: OutlinedButton.styleFrom(
               foregroundColor: C.volt,
               side: const BorderSide(color: C.volt, width: 1.4),
@@ -2399,7 +2469,7 @@ class Calendrier extends StatelessWidget {
                       onAjouter: onAjouterSuggestion)),
             ),
             icon: const Icon(Icons.bolt, size: 20),
-            label: const Text('SUGGESTIONS DE SÉANCES'),
+            label: Text(tr('SUGGESTIONS DE SÉANCES')),
             style: OutlinedButton.styleFrom(
               foregroundColor: C.blanc,
               side: const BorderSide(color: C.ligne, width: 1.2),
@@ -2415,7 +2485,7 @@ class Calendrier extends StatelessWidget {
           children: [
             for (final j in ['L', 'M', 'M', 'J', 'V', 'S', 'D'])
               Expanded(
-                  child: Text(j, textAlign: TextAlign.center, style: _label)),
+                  child: Text(tr(j), textAlign: TextAlign.center, style: _label)),
           ],
         ),
         const SizedBox(height: 12),
@@ -2438,7 +2508,7 @@ class Calendrier extends StatelessWidget {
                 borderRadius: BorderRadius.circular(4),
               ),
               alignment: Alignment.center,
-              child: Text('$jour',
+              child: Text(tr('$jour'),
                   style: TextStyle(
                       color: actif ? C.noir : C.blanc,
                       fontSize: 15,
@@ -2447,18 +2517,18 @@ class Calendrier extends StatelessWidget {
           },
         ),
         const SizedBox(height: 28),
-        const Text('MES SÉANCES', style: _label),
+        Text(tr('MES SÉANCES'), style: _label),
         const SizedBox(height: 6),
         for (final s in seances)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Row(children: [
               Expanded(
-                child: Text(s.titre.toUpperCase(),
+                child: Text(tr(s.titre).toUpperCase(),
                     style: const TextStyle(
                         color: C.blanc, fontWeight: FontWeight.w800)),
               ),
-              Text('${s.date.day}/${s.date.month} · ${s.exercices.length} ex.',
+              Text(tr('${s.date.day}/${s.date.month} · ${s.exercices.length} ex.'),
                   style: const TextStyle(color: C.gris, fontSize: 13)),
             ]),
           ),
@@ -2485,7 +2555,7 @@ class Stats extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
       children: [
-        const Text('STATS',
+        Text(tr('STATS'),
             style: TextStyle(
                 color: C.blanc,
                 fontSize: 32,
@@ -2501,7 +2571,7 @@ class Stats extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 36),
-        const Text('RÉPARTITION MUSCULAIRE', style: _label),
+        Text(tr('RÉPARTITION MUSCULAIRE'), style: _label),
         const SizedBox(height: 16),
         for (final e in parCategorie.entries)
           Padding(
@@ -2512,12 +2582,12 @@ class Stats extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(e.key,
+                    Text(tr(e.key),
                         style: const TextStyle(
                             color: C.blanc,
                             fontSize: 14,
                             fontWeight: FontWeight.w600)),
-                    Text('${e.value}',
+                    Text(tr('${e.value}'),
                         style: const TextStyle(
                             color: C.gris,
                             fontFeatures: [FontFeature.tabularFigures()])),
@@ -2541,7 +2611,7 @@ class Stats extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(valeur,
+            Text(tr(valeur),
                 style: const TextStyle(
                     color: C.blanc,
                     fontSize: 40,
@@ -2549,7 +2619,7 @@ class Stats extends StatelessWidget {
                     height: 1,
                     fontFeatures: [FontFeature.tabularFigures()])),
             const SizedBox(height: 6),
-            Text(label, style: _label),
+            Text(tr(label), style: _label),
           ],
         ),
       );
@@ -2567,11 +2637,11 @@ class _ParametresState extends State<Parametres> {
       String titre, String sousTitre, int valeur, ValueChanged<int> onChange) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-      title: Text(titre,
+      title: Text(tr(titre),
           style: const TextStyle(
               color: C.blanc, fontSize: 16, fontWeight: FontWeight.w700)),
       subtitle:
-          Text(sousTitre, style: const TextStyle(color: C.gris, fontSize: 13)),
+          Text(tr(sousTitre), style: const TextStyle(color: C.gris, fontSize: 13)),
       trailing: Text(fmtDuree(valeur),
           style: const TextStyle(
               color: C.volt,
@@ -2593,16 +2663,42 @@ class _ParametresState extends State<Parametres> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(0, 22, 0, 32),
       children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.symmetric(horizontal: 20),
-          child: Text('RÉGLAGES',
+          child: Text(tr('RÉGLAGES'),
               style: TextStyle(
                   color: C.blanc, fontSize: 32, fontWeight: FontWeight.w900)),
         ),
         const SizedBox(height: 22),
-        const Padding(
+        Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20),
+            child: Text(tr('LANGUE'), style: _label)),
+        const SizedBox(height: 10),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final e in Langue.disponibles.entries)
+              ChoiceChip(
+                key: Key('langue-${e.key}'),
+                label: Text(e.value),
+                selected: Langue.code.value == e.key,
+                onSelected: (_) async {
+                  await Langue.choisir(e.key);
+                  if (mounted) setState(() {});
+                },
+                selectedColor: C.volt,
+                backgroundColor: C.surface,
+                labelStyle: TextStyle(
+                    color: Langue.code.value == e.key ? C.noir : C.blanc,
+                    fontWeight: FontWeight.w700),
+                side: const BorderSide(color: C.ligne),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 26),
+        Padding(
             padding: EdgeInsets.symmetric(horizontal: 20),
-            child: Text('TIMER DE REPOS', style: _label)),
+            child: Text(tr('TIMER DE REPOS'), style: _label)),
         const SizedBox(height: 8),
         _ligne(
             'Temps par défaut',
