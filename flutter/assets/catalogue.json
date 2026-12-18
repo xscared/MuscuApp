@@ -1,0 +1,362 @@
+[
+ {
+  "slug": "seated-chest-press",
+  "nom": "Développé assis machine",
+  "categorie": "Pectoraux",
+  "muscles": "Pecs · Triceps",
+  "image": "assets/silhouettes/seated-chest-press.png",
+  "video": "assets/videos/seated-chest-press.mp4"
+ },
+ {
+  "slug": "bench-press",
+  "nom": "Développé couché barre",
+  "categorie": "Pectoraux",
+  "muscles": "Pecs · Triceps",
+  "image": "assets/silhouettes/bench-press.png",
+  "video": "assets/videos/bench-press.mp4"
+ },
+ {
+  "slug": "dumbbell-bench-press",
+  "nom": "Développé couché haltères",
+  "categorie": "Pectoraux",
+  "muscles": "Pecs · Triceps",
+  "image": "assets/silhouettes/dumbbell-bench-press.png",
+  "video": "assets/videos/dumbbell-bench-press.mp4"
+ },
+ {
+  "slug": "incline-bench-press",
+  "nom": "Développé incliné",
+  "categorie": "Pectoraux",
+  "muscles": "Pecs haut · Épaules",
+  "image": "assets/silhouettes/incline-bench-press.png",
+  "video": "assets/videos/incline-bench-press.mp4"
+ },
+ {
+  "slug": "pec-fly",
+  "nom": "Pec fly / pec deck",
+  "categorie": "Pectoraux",
+  "muscles": "Pecs",
+  "image": "assets/silhouettes/pec-fly.png",
+  "video": "assets/videos/pec-fly.mp4"
+ },
+ {
+  "slug": "cable-fly",
+  "nom": "Écarté poulie",
+  "categorie": "Pectoraux",
+  "muscles": "Pecs",
+  "image": "assets/silhouettes/cable-fly.png",
+  "video": "assets/videos/cable-fly.mp4"
+ },
+ {
+  "slug": "dips",
+  "nom": "Dips",
+  "categorie": "Pectoraux",
+  "muscles": "Pecs bas · Triceps",
+  "image": "assets/silhouettes/dips.png",
+  "video": "assets/videos/dips.mp4"
+ },
+ {
+  "slug": "seated-dip-machine",
+  "nom": "Dips assis machine",
+  "categorie": "Bras",
+  "muscles": "Triceps · Pecs",
+  "image": "assets/silhouettes/seated-dip-machine.png",
+  "video": "assets/videos/seated-dip-machine.mp4"
+ },
+ {
+  "slug": "pushup",
+  "nom": "Pompes",
+  "categorie": "Pectoraux",
+  "muscles": "Pecs · Triceps",
+  "image": "assets/silhouettes/pushup.png",
+  "video": "assets/videos/pushup.mp4"
+ },
+ {
+  "slug": "pullup",
+  "nom": "Tractions",
+  "categorie": "Dos",
+  "muscles": "Grand dorsal · Biceps",
+  "image": "assets/silhouettes/pullup.png",
+  "video": "assets/videos/pullup.mp4"
+ },
+ {
+  "slug": "lat-pulldown",
+  "nom": "Tirage vertical",
+  "categorie": "Dos",
+  "muscles": "Grand dorsal",
+  "image": "assets/silhouettes/lat-pulldown.png",
+  "video": "assets/videos/lat-pulldown.mp4"
+ },
+ {
+  "slug": "seated-cable-row",
+  "nom": "Tirage horizontal poulie",
+  "categorie": "Dos",
+  "muscles": "Dos épaisseur",
+  "image": "assets/silhouettes/seated-cable-row.png",
+  "video": "assets/videos/seated-cable-row.mp4"
+ },
+ {
+  "slug": "barbell-row",
+  "nom": "Rowing barre",
+  "categorie": "Dos",
+  "muscles": "Dorsaux · Lombaires",
+  "image": "assets/silhouettes/barbell-row.png",
+  "video": "assets/videos/barbell-row.mp4"
+ },
+ {
+  "slug": "one-arm-row",
+  "nom": "Rowing haltère un bras",
+  "categorie": "Dos",
+  "muscles": "Grand dorsal",
+  "image": "assets/silhouettes/one-arm-row.png",
+  "video": "assets/videos/one-arm-row.mp4"
+ },
+ {
+  "slug": "machine-row",
+  "nom": "Rowing machine",
+  "categorie": "Dos",
+  "muscles": "Dos épaisseur",
+  "image": "assets/silhouettes/machine-row.png",
+  "video": "assets/videos/machine-row.mp4"
+ },
+ {
+  "slug": "deadlift",
+  "nom": "Soulevé de terre",
+  "categorie": "Dos",
+  "muscles": "Chaîne postérieure",
+  "image": "assets/silhouettes/deadlift.png",
+  "video": "assets/videos/deadlift.mp4"
+ },
+ {
+  "slug": "shrug",
+  "nom": "Trapèzes (shrug)",
+  "categorie": "Dos",
+  "muscles": "Trapèzes",
+  "image": "assets/silhouettes/shrug.png",
+  "video": "assets/videos/shrug.mp4"
+ },
+ {
+  "slug": "barbell-squat",
+  "nom": "Squat barre",
+  "categorie": "Jambes",
+  "muscles": "Quadriceps · Fessiers",
+  "image": "assets/silhouettes/barbell-squat.png",
+  "video": "assets/videos/barbell-squat.mp4"
+ },
+ {
+  "slug": "leg-press",
+  "nom": "Presse à cuisses",
+  "categorie": "Jambes",
+  "muscles": "Quadriceps · Fessiers",
+  "image": "assets/silhouettes/leg-press.png",
+  "video": "assets/videos/leg-press.mp4"
+ },
+ {
+  "slug": "hack-squat",
+  "nom": "Hack squat",
+  "categorie": "Jambes",
+  "muscles": "Quadriceps",
+  "image": "assets/silhouettes/hack-squat.png",
+  "video": "assets/videos/hack-squat.mp4"
+ },
+ {
+  "slug": "leg-extension",
+  "nom": "Leg extension",
+  "categorie": "Jambes",
+  "muscles": "Quadriceps",
+  "image": "assets/silhouettes/leg-extension.png",
+  "video": "assets/videos/leg-extension.mp4"
+ },
+ {
+  "slug": "leg-curl",
+  "nom": "Leg curl",
+  "categorie": "Jambes",
+  "muscles": "Ischio-jambiers",
+  "image": "assets/silhouettes/leg-curl.png",
+  "video": "assets/videos/leg-curl.mp4"
+ },
+ {
+  "slug": "lunge",
+  "nom": "Fentes",
+  "categorie": "Jambes",
+  "muscles": "Quadriceps · Fessiers",
+  "image": "assets/silhouettes/lunge.png",
+  "video": "assets/videos/lunge.mp4"
+ },
+ {
+  "slug": "calf-raise",
+  "nom": "Mollets debout",
+  "categorie": "Jambes",
+  "muscles": "Mollets",
+  "image": "assets/silhouettes/calf-raise.png",
+  "video": "assets/videos/calf-raise.mp4"
+ },
+ {
+  "slug": "overhead-press",
+  "nom": "Développé militaire barre",
+  "categorie": "Épaules",
+  "muscles": "Deltoïdes",
+  "image": "assets/silhouettes/overhead-press.png",
+  "video": "assets/videos/overhead-press.mp4"
+ },
+ {
+  "slug": "dumbbell-shoulder-press",
+  "nom": "Développé épaules haltères",
+  "categorie": "Épaules",
+  "muscles": "Deltoïdes",
+  "image": "assets/silhouettes/dumbbell-shoulder-press.png",
+  "video": "assets/videos/dumbbell-shoulder-press.mp4"
+ },
+ {
+  "slug": "shoulder-press-machine",
+  "nom": "Développé militaire machine",
+  "categorie": "Épaules",
+  "muscles": "Deltoïdes",
+  "image": "assets/silhouettes/shoulder-press-machine.png",
+  "video": "assets/videos/shoulder-press-machine.mp4"
+ },
+ {
+  "slug": "lateral-raise",
+  "nom": "Élévations latérales",
+  "categorie": "Épaules",
+  "muscles": "Deltoïdes moyens",
+  "image": "assets/silhouettes/lateral-raise.png",
+  "video": "assets/videos/lateral-raise.mp4"
+ },
+ {
+  "slug": "front-raise",
+  "nom": "Deltoïdes antérieurs",
+  "categorie": "Épaules",
+  "muscles": "Deltoïdes avant",
+  "image": "assets/silhouettes/front-raise.png",
+  "video": "assets/videos/front-raise.mp4"
+ },
+ {
+  "slug": "rear-delt-fly",
+  "nom": "Oiseau",
+  "categorie": "Épaules",
+  "muscles": "Deltoïdes arrière",
+  "image": "assets/silhouettes/rear-delt-fly.png",
+  "video": "assets/videos/rear-delt-fly.mp4"
+ },
+ {
+  "slug": "barbell-curl",
+  "nom": "Curl barre",
+  "categorie": "Bras",
+  "muscles": "Biceps",
+  "image": "assets/silhouettes/barbell-curl.png",
+  "video": "assets/videos/barbell-curl.mp4"
+ },
+ {
+  "slug": "dumbbell-curl",
+  "nom": "Curl haltères",
+  "categorie": "Bras",
+  "muscles": "Biceps",
+  "image": "assets/silhouettes/dumbbell-curl.png",
+  "video": "assets/videos/dumbbell-curl.mp4"
+ },
+ {
+  "slug": "cable-curl",
+  "nom": "Curl poulie barre",
+  "categorie": "Bras",
+  "muscles": "Biceps",
+  "image": "assets/silhouettes/cable-curl.png",
+  "video": "assets/videos/cable-curl.mp4"
+ },
+ {
+  "slug": "cable-hammer-curl",
+  "nom": "Curl hammer poulie",
+  "categorie": "Bras",
+  "muscles": "Brachial · Biceps",
+  "image": "assets/silhouettes/cable-hammer-curl.png",
+  "video": "assets/videos/cable-hammer-curl.mp4"
+ },
+ {
+  "slug": "triceps-pushdown",
+  "nom": "Extension triceps poulie",
+  "categorie": "Bras",
+  "muscles": "Triceps",
+  "image": "assets/silhouettes/triceps-pushdown.png",
+  "video": "assets/videos/triceps-pushdown.mp4"
+ },
+ {
+  "slug": "overhead-triceps-extension",
+  "nom": "Extension triceps au-dessus de la tête",
+  "categorie": "Bras",
+  "muscles": "Triceps (longue portion)",
+  "image": "assets/silhouettes/overhead-triceps-extension.png",
+  "video": "assets/videos/overhead-triceps-extension.mp4"
+ },
+ {
+  "slug": "skull-crusher",
+  "nom": "Barre au front",
+  "categorie": "Bras",
+  "muscles": "Triceps",
+  "image": "assets/silhouettes/skull-crusher.png",
+  "video": "assets/videos/skull-crusher.mp4"
+ },
+ {
+  "slug": "cable-crunch",
+  "nom": "Crunch poulie haute",
+  "categorie": "Abdos",
+  "muscles": "Grand droit",
+  "image": "assets/silhouettes/cable-crunch.png",
+  "video": "assets/videos/cable-crunch.mp4"
+ },
+ {
+  "slug": "ab-crunch-machine",
+  "nom": "Crunch machine",
+  "categorie": "Abdos",
+  "muscles": "Grand droit",
+  "image": "assets/silhouettes/ab-crunch-machine.png",
+  "video": "assets/videos/ab-crunch-machine.mp4"
+ },
+ {
+  "slug": "crunch",
+  "nom": "Crunch au sol",
+  "categorie": "Abdos",
+  "muscles": "Grand droit",
+  "image": "assets/silhouettes/crunch.png",
+  "video": "assets/videos/crunch.mp4"
+ },
+ {
+  "slug": "hanging-leg-raise",
+  "nom": "Relevé de jambes suspendu",
+  "categorie": "Abdos",
+  "muscles": "Bas des abdos",
+  "image": "assets/silhouettes/hanging-leg-raise.png",
+  "video": "assets/videos/hanging-leg-raise.mp4"
+ },
+ {
+  "slug": "plank",
+  "nom": "Planche",
+  "categorie": "Abdos",
+  "muscles": "Gainage",
+  "image": "assets/silhouettes/plank.png",
+  "video": "assets/videos/plank.mp4"
+ },
+ {
+  "slug": "treadmill",
+  "nom": "Tapis de course",
+  "categorie": "Cardio",
+  "muscles": "Cardio",
+  "image": "assets/silhouettes/treadmill.png",
+  "video": "assets/videos/treadmill.mp4"
+ },
+ {
+  "slug": "rowing-machine",
+  "nom": "Rameur",
+  "categorie": "Cardio",
+  "muscles": "Cardio · Dos",
+  "image": "assets/silhouettes/rowing-machine.png",
+  "video": "assets/videos/rowing-machine.mp4"
+ },
+ {
+  "slug": "stationary-bike",
+  "nom": "Vélo",
+  "categorie": "Cardio",
+  "muscles": "Cardio · Jambes",
+  "image": "assets/silhouettes/stationary-bike.png",
+  "video": "assets/videos/stationary-bike.mp4"
+ }
+]

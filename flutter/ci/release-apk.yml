@@ -1,0 +1,77 @@
+name: Release APK MuscuApp
+
+# Première release téléchargeable (Arsene, 2026-12-18) : build l'APK
+# Android sur GitHub et le publie en asset de la release v0.1.0-alpha.
+# Les binaires (silhouettes, vidéos, icône, gradle-wrapper.jar) ne sont
+# pas versionnés : ils sont régénérés/téléchargés ici. Aucun poids
+# personnel n'est embarqué : import JSON depuis l'app (Réglages).
+on:
+  push:
+    branches: [migration/flutter]
+    paths:
+      - 'flutter/**'
+      - '.github/workflows/release-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Générer silhouettes, vidéos et icône
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          pip install --quiet pillow
+          python3 flutter/tools/tools_silhouettes.py
+          python3 flutter/tools/generer_icone.py
+          ls flutter/assets/silhouettes | wc -l
+          ls flutter/assets/videos | wc -l
+      - name: Récupérer gradle-wrapper.jar (binaire non versionné)
+        run: |
+          curl -sL -o flutter/android/gradle/wrapper/gradle-wrapper.jar \
+            https://raw.githubusercontent.com/gradle/gradle/v9.5.0/gradle/wrapper/gradle-wrapper.jar
+          ls -lh flutter/android/gradle/wrapper/
+      - name: Tests
+        working-directory: flutter
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Build APK release (signé clé debug, alpha)
+        working-directory: flutter
+        run: flutter build apk --release
+      - name: Préparer l'asset et son checksum
+        run: |
+          cp flutter/build/app/outputs/flutter-apk/app-release.apk \
+             MuscuApp-0.1.0-alpha.apk
+          sha256sum MuscuApp-0.1.0-alpha.apk > MuscuApp-0.1.0-alpha.apk.sha256
+          ls -lh MuscuApp-0.1.0-alpha.apk
+          cat MuscuApp-0.1.0-alpha.apk.sha256
+      - name: Publier la GitHub Release v0.1.0-alpha
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v0.1.0-alpha >/dev/null 2>&1; then
+            gh release upload v0.1.0-alpha \
+              MuscuApp-0.1.0-alpha.apk MuscuApp-0.1.0-alpha.apk.sha256 \
+              --clobber
+          else
+            gh release create v0.1.0-alpha \
+              MuscuApp-0.1.0-alpha.apk MuscuApp-0.1.0-alpha.apk.sha256 \
+              --target "$GITHUB_SHA" \
+              --title "MuscuApp 0.1.0-alpha — première release téléchargeable" \
+              --notes-file flutter/RELEASE-0.1.0.md \
+              --prerelease
+          fi
