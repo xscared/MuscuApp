@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.arsene.muscuapp"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 37 // requis par flutter_local_notifications 23 (AAR metadata)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
