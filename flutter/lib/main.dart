@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+part 'programmes.dart';
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ReglagesRepos.charger();
@@ -506,9 +508,11 @@ class SuggestionSeance {
     required this.niveau,
     required this.muscles,
     required this.exercices,
+    this.reposSec = 90,
   });
   final String id, titre, niveau, muscles;
   final int dureeMin;
+  final int reposSec;
   final List<ExerciceSuggere> exercices;
   ExerciceDef get imageDef => parSlug(exercices.first.slug);
   bool get jambesLourdes => id == 'legs';
@@ -939,6 +943,83 @@ class _CoquilleState extends State<Coquille> {
     }
   }
 
+  Future<void> _ouvrirProgrammes() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+          builder: (_) => ProgrammesPage(
+                onLancer: (suggestion) {
+                  Navigator.popUntil(context, (r) => r.isFirst);
+                  _lancerSuggestion(suggestion);
+                },
+                onAjouter: _ajouterSuggestion,
+                onAdopter: _adopterPack,
+              )),
+    );
+  }
+
+  /// Adopter un pack : confirmation explicite, programme perso
+  /// Haut/Bas conservé, séances du pack ajoutées aux jours assignés.
+  Future<void> _adopterPack(PackProgramme pack) async {
+    const joursLongs = [
+      'lundi',
+      'mardi',
+      'mercredi',
+      'jeudi',
+      'vendredi',
+      'samedi',
+      'dimanche'
+    ];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: C.surface,
+        title: Text('Adopter « ${pack.titre} » ?',
+            style:
+                const TextStyle(color: C.blanc, fontWeight: FontWeight.w900)),
+        content: Text(
+            '${pack.jours} séances/semaine (${pack.seances.map((x) => joursLongs[x.jour - 1]).join(', ')}), '
+            '${pack.dureeMin} min par séance.\n\n'
+            'Ton programme perso Haut / Bas est conservé : le pack '
+            's’ajoute à ton programme, il ne l’écrase pas.',
+            style: const TextStyle(color: C.gris, height: 1.45)),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('ANNULER',
+                  style:
+                      TextStyle(color: C.gris, fontWeight: FontWeight.w800))),
+          FilledButton(
+              key: const Key('pack-confirmer-adoption'),
+              onPressed: () => Navigator.pop(context, true),
+              style: FilledButton.styleFrom(
+                  backgroundColor: C.volt, foregroundColor: C.noir),
+              child: const Text('ADOPTER LE PACK',
+                  style: TextStyle(fontWeight: FontWeight.w900))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final now = DateTime.now();
+    final ajoutees = <Seance>[];
+    for (final sp in pack.seances) {
+      var delta = sp.jour - now.weekday;
+      if (delta < 0) delta += 7;
+      ajoutees.add(
+          sp.seance.versSeance(DateTime(now.year, now.month, now.day + delta)));
+    }
+    setState(() => seances.insertAll(0, ajoutees));
+    await _sauverSeancesPerso();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        backgroundColor: C.surface,
+        content: Text(
+            'Pack « ${pack.titre} » adopté : ${ajoutees.length} séances ajoutées à ton programme.',
+            style: const TextStyle(color: C.blanc)),
+      ));
+    }
+  }
+
   /// Applique poids/reps personnels depuis le backup importé, si présent.
   Future<void> _chargerProgrammePerso() async {
     try {
@@ -979,7 +1060,8 @@ class _CoquilleState extends State<Coquille> {
           onNouvelle: _nouvelleSeance,
           onOuvrir: _demarrerSeance,
           onLancerSuggestion: _lancerSuggestion,
-          onAjouterSuggestion: _ajouterSuggestion),
+          onAjouterSuggestion: _ajouterSuggestion,
+          onProgrammes: _ouvrirProgrammes),
       const Bibliotheque(),
       Calendrier(
           seances: seances,
@@ -1039,13 +1121,15 @@ class Accueil extends StatelessWidget {
       required this.onNouvelle,
       required this.onOuvrir,
       required this.onLancerSuggestion,
-      required this.onAjouterSuggestion});
+      required this.onAjouterSuggestion,
+      required this.onProgrammes});
   final List<Seance> seances;
   final VoidCallback onDemarrer;
   final VoidCallback onNouvelle;
   final void Function(Seance) onOuvrir;
   final void Function(SuggestionSeance) onLancerSuggestion;
   final void Function(SuggestionSeance) onAjouterSuggestion;
+  final VoidCallback onProgrammes;
 
   @override
   Widget build(BuildContext context) {
@@ -1155,6 +1239,31 @@ class Accueil extends StatelessWidget {
                     fontSize: 15,
                     fontWeight: FontWeight.w800,
                     letterSpacing: .4),
+              ),
+            ),
+          ),
+        ),
+
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+          child: SizedBox(
+            width: double.infinity,
+            height: 52,
+            child: FilledButton.icon(
+              key: const Key('ouvrir-programmes'),
+              onPressed: onProgrammes,
+              icon: const Icon(Icons.grid_view_rounded, size: 20),
+              label: const Text('PROGRAMMES · SALLE / MAISON · PPL · SPLIT'),
+              style: FilledButton.styleFrom(
+                backgroundColor: C.surface,
+                foregroundColor: C.blanc,
+                side: const BorderSide(color: C.ligne, width: 1.2),
+                shape: const RoundedRectangleBorder(
+                    borderRadius: BorderRadius.all(Radius.circular(4))),
+                textStyle: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: .3),
               ),
             ),
           ),
@@ -2126,7 +2235,7 @@ class _SeanceLiveState extends State<SeanceLive> {
 
   Widget _ligneSerie(ExerciceSeance ex, int i) {
     final s = ex.series[i];
-    final num = s.echauffement ? 'É' : '${i}';
+    final num = s.echauffement ? 'É' : '$i';
     return Container(
       color: s.faite ? C.surface : Colors.transparent,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
