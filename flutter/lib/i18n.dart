@@ -723,6 +723,18 @@ final _traductions = <String, Map<String, String>>{
       _t('Resting', 'Descanso en curso', 'Pause läuft', 'Riposo in corso'),
   'Fin de repos':
       _t('Rest finished', 'Fin del descanso', 'Pausenende', 'Fine riposo'),
+  'Pause': _t('Pause', 'Pausa', 'Pause', 'Pausa'),
+  'Reprendre': _t('Resume', 'Reanudar', 'Weiter', 'Riprendi'),
+  'Arrêter': _t('Stop', 'Detener', 'Stopp', 'Ferma'),
+  'restantes': _t('remaining', 'restantes', 'übrig', 'rimanenti'),
+  'Notifications du chrono': _t('Timer notifications', 'Notificaciones del temporizador', 'Timer-Benachrichtigungen', 'Notifiche del timer'),
+  'Autoriser les notifications MuscuApp': _t('Allow MuscuApp notifications', 'Permitir notificaciones de MuscuApp', 'MuscuApp-Benachrichtigungen erlauben', 'Consenti le notifiche MuscuApp'),
+  'Hyper Island / Live Updates': _t('Hyper Island / Live Updates', 'Hyper Island / Live Updates', 'Hyper Island / Live Updates', 'Hyper Island / Live Updates'),
+  'Activer les mises à jour en direct du chrono': _t('Enable live timer updates', 'Activar actualizaciones en directo del temporizador', 'Live-Updates des Timers aktivieren', 'Attiva gli aggiornamenti live del timer'),
+  'Bulle par-dessus les applis': _t('Bubble over other apps', 'Burbuja sobre otras apps', 'Blase über anderen Apps', 'Bolla sopra le altre app'),
+  'Afficher la bulle flottante hors de MuscuApp': _t('Show the floating bubble outside MuscuApp', 'Mostrar la burbuja flotante fuera de MuscuApp', 'Schwebende Blase außerhalb von MuscuApp anzeigen', 'Mostra la bolla fluttuante fuori da MuscuApp'),
+  'Batterie et démarrage Xiaomi': _t('Xiaomi battery and autostart', 'Batería y arranque Xiaomi', 'Xiaomi Akku und Autostart', 'Batteria e avvio Xiaomi'),
+  'Sans restriction, démarrage automatique activé': _t('No restrictions, autostart enabled', 'Sin restricciones, arranque automático activado', 'Keine Einschränkungen, Autostart aktiviert', 'Nessuna restrizione, avvio automatico attivo'),
   'Jambes lourdes : évite si possible la veille de Bas 1 (mer) et Bas 2 (sam).': _t(
       'Heavy legs: avoid if possible the day before Lower 1 (Wed) and Lower 2 (Sat).',
       'Piernas pesadas: evita si es posible la víspera de Inferior 1 (mié) e Inferior 2 (sáb).',

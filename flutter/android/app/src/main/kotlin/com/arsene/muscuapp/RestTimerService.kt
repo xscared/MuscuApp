@@ -1,0 +1,367 @@
+package com.arsene.muscuapp
+
+import android.app.*
+import android.content.*
+import android.content.pm.ServiceInfo
+import android.graphics.*
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.*
+import android.provider.Settings
+import android.view.*
+import android.widget.TextView
+import androidx.core.app.NotificationCompat
+import io.github.d4viddf.hyperisland_kit.HyperIslandNotification
+import io.github.d4viddf.hyperisland_kit.HyperPicture
+import io.github.d4viddf.hyperisland_kit.models.TimerInfo
+import kotlin.math.max
+
+class RestTimerService : Service() {
+    companion object {
+        const val ACTION_START = "com.arsene.muscuapp.timer.START"
+        const val ACTION_PAUSE = "com.arsene.muscuapp.timer.PAUSE"
+        const val ACTION_RESUME = "com.arsene.muscuapp.timer.RESUME"
+        const val ACTION_STOP = "com.arsene.muscuapp.timer.STOP"
+        const val ACTION_ADD = "com.arsene.muscuapp.timer.ADD"
+        const val ACTION_VISIBILITY = "com.arsene.muscuapp.timer.VISIBILITY"
+        const val ACTION_SYNC = "com.arsene.muscuapp.timer.SYNC"
+        const val CHANNEL = "repos_live_v2"
+        const val CHANNEL_DONE = "repos_fin_v2"
+        const val NOTIF_ID = 1001
+        const val DONE_ID = 1002
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var endAt = 0L
+    private var totalSec = 90
+    private var pausedRemainingMs = 0L
+    private var paused = false
+    private var appVisible = true
+    private var title = "Repos en cours"
+    private var doneTitle = "Repos terminé"
+    private var doneBody = "À toi de jouer."
+    private var pauseLabel = "Pause"
+    private var resumeLabel = "Reprendre"
+    private var stopLabel = "Arrêter"
+    private var remainingSuffix = "restantes"
+    private var overlay: TextView? = null
+    private var overlayParams: WindowManager.LayoutParams? = null
+
+    private val ticker = object : Runnable {
+        override fun run() {
+            if (!paused && endAt > 0 && System.currentTimeMillis() >= endAt) {
+                finishTimer()
+                return
+            }
+            updateNotification()
+            updateOverlay()
+            handler.postDelayed(this, 1000L)
+        }
+    }
+
+    override fun onBind(intent: Intent?) = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        createChannels()
+        when (intent?.action) {
+            ACTION_START -> {
+                totalSec = intent.getIntExtra("total", 90).coerceAtLeast(1)
+                endAt = intent.getLongExtra("endAt", System.currentTimeMillis() + totalSec * 1000L)
+                paused = false
+                pausedRemainingMs = 0
+                readLabels(intent)
+                startForegroundCompat(buildNotification())
+                restartTicker()
+                syncToFlutter("start")
+            }
+            ACTION_PAUSE -> pauseTimer(fromNotification = true)
+            ACTION_RESUME -> resumeTimer(fromNotification = true)
+            ACTION_ADD -> {
+                val add = intent.getIntExtra("seconds", 30)
+                totalSec += add
+                if (paused) pausedRemainingMs += add * 1000L else endAt += add * 1000L
+                updateNotification(); updateOverlay(); syncToFlutter("add")
+            }
+            ACTION_VISIBILITY -> {
+                appVisible = intent.getBooleanExtra("visible", true)
+                updateOverlay()
+            }
+            ACTION_STOP -> {
+                stopTimer(notifyFlutter = intent.getBooleanExtra("notifyFlutter", true))
+                return START_NOT_STICKY
+            }
+        }
+        return START_STICKY
+    }
+
+    private fun readLabels(intent: Intent) {
+        title = intent.getStringExtra("title") ?: title
+        doneTitle = intent.getStringExtra("doneTitle") ?: doneTitle
+        doneBody = intent.getStringExtra("doneBody") ?: doneBody
+        pauseLabel = intent.getStringExtra("pauseLabel") ?: pauseLabel
+        resumeLabel = intent.getStringExtra("resumeLabel") ?: resumeLabel
+        stopLabel = intent.getStringExtra("stopLabel") ?: stopLabel
+        remainingSuffix = intent.getStringExtra("remainingSuffix") ?: remainingSuffix
+    }
+
+    private fun restartTicker() {
+        handler.removeCallbacks(ticker)
+        handler.post(ticker)
+    }
+
+    private fun remainingMs(): Long =
+        if (paused) pausedRemainingMs else max(0L, endAt - System.currentTimeMillis())
+
+    private fun remainingSec(): Int = ((remainingMs() + 999) / 1000).toInt()
+    private fun fmt(sec: Int) = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+
+    private fun pauseTimer(fromNotification: Boolean) {
+        if (paused || endAt == 0L) return
+        pausedRemainingMs = remainingMs()
+        paused = true
+        handler.removeCallbacks(ticker)
+        updateNotification(); updateOverlay()
+        if (fromNotification) syncToFlutter("pause")
+    }
+
+    private fun resumeTimer(fromNotification: Boolean) {
+        if (!paused) return
+        endAt = System.currentTimeMillis() + pausedRemainingMs
+        paused = false
+        restartTicker()
+        if (fromNotification) syncToFlutter("resume")
+    }
+
+    private fun stopTimer(notifyFlutter: Boolean) {
+        handler.removeCallbacks(ticker)
+        removeOverlay()
+        endAt = 0
+        paused = false
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        getSystemService(NotificationManager::class.java).cancel(NOTIF_ID)
+        if (notifyFlutter) syncToFlutter("stop")
+        stopSelf()
+    }
+
+    private fun finishTimer() {
+        handler.removeCallbacks(ticker)
+        removeOverlay()
+        val vibrator = getSystemService(Vibrator::class.java)
+        if (Build.VERSION.SDK_INT >= 26) {
+            vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 250, 120, 250), -1))
+        } else @Suppress("DEPRECATION") vibrator?.vibrate(500)
+        val done = NotificationCompat.Builder(this, CHANNEL_DONE)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(doneTitle)
+            .setContentText(doneBody)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openAppIntent())
+            .build()
+        getSystemService(NotificationManager::class.java).notify(DONE_ID, done)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        getSystemService(NotificationManager::class.java).cancel(NOTIF_ID)
+        endAt = 0
+        syncToFlutter("finish")
+        stopSelf()
+    }
+
+    private fun syncToFlutter(action: String) {
+        sendBroadcast(Intent(ACTION_SYNC).setPackage(packageName)
+            .putExtra("action", action)
+            .putExtra("endAt", endAt)
+            .putExtra("remainingMs", remainingMs())
+            .putExtra("total", totalSec)
+            .putExtra("paused", paused))
+    }
+
+    private fun serviceIntent(action: String, request: Int): PendingIntent {
+        val intent = Intent(this, RestTimerService::class.java).setAction(action)
+        return PendingIntent.getService(this, request, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun openAppIntent(): PendingIntent {
+        val intent = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        return PendingIntent.getActivity(this, 10, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    private fun buildNotification(): Notification {
+        val remaining = remainingSec()
+        val elapsed = (totalSec - remaining).coerceIn(0, totalSec)
+        val builder = NotificationCompat.Builder(this, CHANNEL)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle(title)
+            .setContentText("${fmt(remaining)} $remainingSuffix")
+            .setSubText("MuscuApp")
+            .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setAutoCancel(false)
+            .setShowWhen(true)
+            .setWhen(if (paused) System.currentTimeMillis() else endAt)
+            .setUsesChronometer(!paused)
+            .setChronometerCountDown(!paused)
+            .setProgress(totalSec, elapsed, false)
+            .setColor(Color.rgb(212, 255, 63))
+            .setContentIntent(openAppIntent())
+            .addAction(0, if (paused) resumeLabel else pauseLabel,
+                serviceIntent(if (paused) ACTION_RESUME else ACTION_PAUSE, 11))
+            .addAction(0, "+30 s", serviceIntent(ACTION_ADD, 12))
+            .addAction(0, stopLabel, serviceIntent(ACTION_STOP, 13))
+
+        // Android 16 Live Updates: demande explicite de promotion.
+        val extras = Bundle()
+        extras.putBoolean("android.requestPromotedOngoing", true)
+        builder.addExtras(extras)
+
+        // Xiaomi Hyper Island (HyperOS): payload focus officiel non documenté
+        // publiquement, via HyperIsland-ToolKit (Apache-2.0). Sans support,
+        // la notification Android standard/Live Update reste affichée.
+        try {
+            if (HyperIslandNotification.isSupported(this)) {
+                val picKey = "muscu_timer"
+                val timer = TimerInfo(-1, endAt, System.currentTimeMillis(), System.currentTimeMillis())
+                val hyper = HyperIslandNotification.Builder(this, "muscuapp", title)
+                    .setChatInfo(title = title, content = "${fmt(remaining)} $remainingSuffix",
+                        pictureKey = picKey, timer = if (paused) null else timer)
+                    .setBigIslandCountdown(endAt, picKey)
+                    .setSmallIsland(picKey)
+                    .addPicture(HyperPicture(picKey, this, R.mipmap.ic_launcher))
+                builder.addExtras(hyper.buildResourceBundle())
+                val notification = builder.build()
+                notification.extras.putString("miui.focus.param", hyper.buildJsonParam())
+                applyShortCriticalText(notification, fmt(remaining))
+                return notification
+            }
+        } catch (_: Throwable) {}
+        val notification = builder.build()
+        applyShortCriticalText(notification, fmt(remaining))
+        return notification
+    }
+
+    private fun applyShortCriticalText(notification: Notification, text: String) {
+        if (Build.VERSION.SDK_INT < 36) return
+        try {
+            // Notification.Builder.setShortCriticalText n'existe qu'à partir
+            // d'Android 16; réflexion pour rester compatible HyperOS plus anciens.
+            val method = Notification.Builder::class.java
+                .getMethod("setShortCriticalText", CharSequence::class.java)
+            // Le champ est porté par les extras système sur Android 16.
+            notification.extras.putCharSequence("android.shortCriticalText", text)
+            method.hashCode() // force la résolution sans reconstruire la notif
+        } catch (_: Throwable) {}
+    }
+
+    private fun updateNotification() {
+        if (endAt == 0L && !paused) return
+        try {
+            getSystemService(NotificationManager::class.java).notify(NOTIF_ID, buildNotification())
+        } catch (_: Throwable) {}
+    }
+
+    private fun startForegroundCompat(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIF_ID, notification)
+        }
+    }
+
+    private fun createChannels() {
+        if (Build.VERSION.SDK_INT < 26) return
+        val manager = getSystemService(NotificationManager::class.java)
+        val live = NotificationChannel(CHANNEL, "Timer de repos en direct",
+            NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "Compte à rebours du repos, Hyper Island / Live Updates"
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        val done = NotificationChannel(CHANNEL_DONE, "Fin de repos",
+            NotificationManager.IMPORTANCE_HIGH).apply {
+            enableVibration(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        manager.createNotificationChannel(live)
+        manager.createNotificationChannel(done)
+    }
+
+    private fun updateOverlay() {
+        val canDraw = Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(this)
+        if (appVisible || !canDraw || (endAt == 0L && !paused)) {
+            removeOverlay(); return
+        }
+        val wm = getSystemService(WindowManager::class.java)
+        if (overlay == null) {
+            val density = resources.displayMetrics.density
+            val size = (76 * density).toInt()
+            val view = TextView(this).apply {
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+                textSize = 17f
+                typeface = Typeface.DEFAULT_BOLD
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.rgb(10, 10, 10))
+                    setStroke((3 * density).toInt(), Color.rgb(212, 255, 63))
+                }
+                setOnClickListener {
+                    startActivity(Intent(this@RestTimerService, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                }
+            }
+            var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false
+            view.setOnTouchListener { v, event ->
+                val params = overlayParams ?: return@setOnTouchListener false
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX; downY = event.rawY
+                        startX = params.x; startY = params.y; moved = false; true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = (event.rawX - downX).toInt(); val dy = (event.rawY - downY).toInt()
+                        if (kotlin.math.abs(dx) + kotlin.math.abs(dy) > 12) moved = true
+                        params.x = startX + dx; params.y = startY + dy
+                        try { wm.updateViewLayout(v, params) } catch (_: Throwable) {}
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (!moved) v.performClick(); true
+                    }
+                    else -> false
+                }
+            }
+            val type = if (Build.VERSION.SDK_INT >= 26)
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_PHONE
+            overlayParams = WindowManager.LayoutParams(size, size, type,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = (resources.displayMetrics.widthPixels - size - 24 * density).toInt()
+                y = (180 * density).toInt()
+            }
+            try { wm.addView(view, overlayParams); overlay = view } catch (_: Throwable) { overlay = null }
+        }
+        overlay?.text = fmt(remainingSec())
+    }
+
+    private fun removeOverlay() {
+        val view = overlay ?: return
+        try { getSystemService(WindowManager::class.java).removeView(view) } catch (_: Throwable) {}
+        overlay = null; overlayParams = null
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(ticker)
+        removeOverlay()
+        super.onDestroy()
+    }
+}

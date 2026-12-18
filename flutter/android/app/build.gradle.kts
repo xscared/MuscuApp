@@ -53,4 +53,6 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+    // Payload Hyper Island Xiaomi (Apache-2.0)
+    implementation("io.github.d4viddf:hyperisland_kit:0.4.5")
 }

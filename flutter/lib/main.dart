@@ -1,10 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'package:flutter/services.dart' show rootBundle, HapticFeedback;
+import 'package:flutter/services.dart' show rootBundle, HapticFeedback, MethodChannel;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:video_player/video_player.dart';
@@ -218,15 +217,12 @@ class ReglagesRepos {
 class TimerRepos {
   static final fin = ValueNotifier<DateTime?>(null);
   static final enPause = ValueNotifier<bool>(false);
-
-  /// Battement 4x/s : force bulle et panneau a redessiner le temps
-  /// restant (reassigner fin a elle-meme ne notifie personne).
   static final tick = ValueNotifier<int>(0);
   static int _restantPause = 0;
   static int total = 90;
   static Timer? _tick;
-  static final _notifs = FlutterLocalNotificationsPlugin();
-  static bool _init = false;
+  static const _canal = MethodChannel('muscuapp/rest_timer');
+  static bool _handlerInstalle = false;
   static int get restant => enPause.value
       ? _restantPause
       : fin.value == null
@@ -234,62 +230,77 @@ class TimerRepos {
           : math.max(0,
               (fin.value!.difference(DateTime.now()).inMilliseconds + 999) ~/ 1000);
   static bool get actif => fin.value != null || enPause.value;
-  static Future<void> _initNotifs() async {
-    if (_init) return;
-    _init = true;
-    try {
-      await _notifs.initialize(settings: const InitializationSettings(
-          android: AndroidInitializationSettings('@mipmap/ic_launcher')));
-      await _notifs
-          .resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>()
-          ?.requestNotificationsPermission();
-    } catch (_) {}
+
+  static void _installerHandler() {
+    if (_handlerInstalle) return;
+    _handlerInstalle = true;
+    _canal.setMethodCallHandler((call) async {
+      if (call.method != 'timerAction') return;
+      final args = Map<String, dynamic>.from(call.arguments as Map);
+      final action = args['action'] as String?;
+      total = (args['total'] as num?)?.toInt() ?? total;
+      switch (action) {
+        case 'pause':
+          _restantPause =
+              (((args['remainingMs'] as num?)?.toInt() ?? 0) + 999) ~/ 1000;
+          _tick?.cancel();
+          enPause.value = true;
+          fin.value = null;
+          tick.value++;
+        case 'resume':
+        case 'add':
+          if (!(args['paused'] as bool? ?? false)) {
+            enPause.value = false;
+            fin.value = DateTime.fromMillisecondsSinceEpoch(
+                (args['endAt'] as num?)?.toInt() ?? 0);
+            _demarrerTick();
+          } else {
+            _restantPause =
+                (((args['remainingMs'] as num?)?.toInt() ?? 0) + 999) ~/ 1000;
+            tick.value++;
+          }
+        case 'stop':
+        case 'finish':
+          _tick?.cancel();
+          enPause.value = false;
+          fin.value = null;
+          tick.value++;
+      }
+    });
   }
 
-  /// Lance le repos : la bulle flottante apparaît automatiquement,
-  /// sans bouton « Bulle » séparé (demande d'Arsene, 2026-12-18).
-  static Future<void> lancer(int secondes) async {
-    total = secondes;
-    enPause.value = false;
-    fin.value = DateTime.now().add(Duration(seconds: secondes));
+  static void _demarrerTick() {
     _tick?.cancel();
-    _tick = Timer.periodic(const Duration(milliseconds: 250), (_) async {
+    _tick = Timer.periodic(const Duration(milliseconds: 250), (_) {
       tick.value++;
+      // Le service natif gère fin, vibration et notification même si
+      // Flutter est en arrière-plan; ici on ne fait que redessiner.
       if (restant == 0 && fin.value != null) {
         _tick?.cancel();
         fin.value = null;
         HapticFeedback.vibrate();
-        try {
-          await _notifs.show(
-              id: 2,
-              title: tr('Repos terminé'),
-              body: tr('À toi de jouer.'),
-              notificationDetails: NotificationDetails(
-                  android: AndroidNotificationDetails(
-                      'repos_fin', tr('Fin de repos'),
-                      importance: Importance.max,
-                      priority: Priority.high,
-                      enableVibration: true)));
-        } catch (_) {}
       }
     });
-    await _initNotifs();
+  }
+
+  static Future<void> lancer(int secondes) async {
+    _installerHandler();
+    total = secondes;
+    enPause.value = false;
+    fin.value = DateTime.now().add(Duration(seconds: secondes));
+    _demarrerTick();
     try {
-      await _notifs.show(
-          id: 1,
-          title: tr('Repos en cours'),
-          body: tr('Fin dans ${fmtDuree(secondes)}'),
-          notificationDetails: NotificationDetails(
-              android: AndroidNotificationDetails('repos', tr('Timer de repos'),
-                  importance: Importance.low,
-                  priority: Priority.low,
-                  ongoing: true,
-                  autoCancel: false,
-                  usesChronometer: true,
-                  chronometerCountDown: true,
-                  when: fin.value!.millisecondsSinceEpoch,
-                  showWhen: true)));
+      unawaited(_canal.invokeMethod('start', {
+        'endAt': fin.value!.millisecondsSinceEpoch,
+        'total': secondes,
+        'title': tr('Repos en cours'),
+        'doneTitle': tr('Repos terminé'),
+        'doneBody': tr('À toi de jouer.'),
+        'pauseLabel': tr('Pause'),
+        'resumeLabel': tr('Reprendre'),
+        'stopLabel': tr('Arrêter'),
+        'remainingSuffix': tr('restantes'),
+      }).catchError((_) => null));
     } catch (_) {}
   }
 
@@ -297,8 +308,9 @@ class TimerRepos {
     _tick?.cancel();
     enPause.value = false;
     fin.value = null;
+    tick.value++;
     try {
-      await _notifs.cancel(id: 1);
+      unawaited(_canal.invokeMethod('stop').catchError((_) => null));
     } catch (_) {}
   }
 
@@ -308,8 +320,9 @@ class TimerRepos {
     _tick?.cancel();
     enPause.value = true;
     fin.value = null;
+    tick.value++;
     try {
-      await _notifs.cancel(id: 1);
+      unawaited(_canal.invokeMethod('pause').catchError((_) => null));
     } catch (_) {}
   }
 
@@ -317,7 +330,18 @@ class TimerRepos {
     if (!enPause.value) return;
     final r = _restantPause;
     enPause.value = false;
-    await lancer(r);
+    fin.value = DateTime.now().add(Duration(seconds: r));
+    _demarrerTick();
+    try {
+      unawaited(_canal.invokeMethod('resume').catchError((_) => null));
+    } catch (_) {}
+  }
+
+  static Future<void> ouvrirReglages(String cible) async {
+    _installerHandler();
+    try {
+      unawaited(_canal.invokeMethod('openSettings', {'target': cible}).catchError((_) => null));
+    } catch (_) {}
   }
 }
 
@@ -3523,6 +3547,30 @@ class _ParametresState extends State<Parametres> {
                   style: const TextStyle(
                       color: C.gris, fontSize: 13, height: 1.45)),
             ),
+            const SizedBox(height: 8),
+            for (final (cible, titre, sousTitre, icone) in [
+              ('notifications', 'Notifications du chrono',
+                  'Autoriser les notifications MuscuApp', Icons.notifications_outlined),
+              ('promoted', 'Hyper Island / Live Updates',
+                  'Activer les mises à jour en direct du chrono', Icons.bolt_outlined),
+              ('overlay', 'Bulle par-dessus les applis',
+                  'Afficher la bulle flottante hors de MuscuApp', Icons.bubble_chart_outlined),
+              ('battery', 'Batterie et démarrage Xiaomi',
+                  'Sans restriction, démarrage automatique activé', Icons.battery_charging_full_outlined),
+            ])
+              ListTile(
+                key: Key('reglage-$cible'),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                minTileHeight: 56,
+                leading: Icon(icone, color: C.volt, size: 20),
+                title: Text(tr(titre),
+                    style: const TextStyle(
+                        color: C.blanc, fontSize: 15, fontWeight: FontWeight.w700)),
+                subtitle: Text(tr(sousTitre),
+                    style: const TextStyle(color: C.gris, fontSize: 13)),
+                trailing: const Icon(Icons.chevron_right, size: 20, color: C.grisFonce),
+                onTap: () => TimerRepos.ouvrirReglages(cible),
+              ),
             const SizedBox(height: 28),
             Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
