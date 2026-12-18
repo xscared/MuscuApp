@@ -134,4 +134,57 @@ void main() {
     expect(brut, contains('pushup'));
     expect(brut, contains('"dureeMin":25'));
   });
+
+  test('packs: bibliothèque filtrable salle/maison, durées, types', () {
+    expect(packsProgrammes.length, greaterThanOrEqualTo(14));
+    expect(packsProgrammes.where((p) => p.lieu == 'Maison').length,
+        greaterThanOrEqualTo(3));
+    expect(packsProgrammes.where((p) => p.dureeMin == 30), isNotEmpty);
+    expect(packsProgrammes.where((p) => p.dureeMin == 90), isNotEmpty);
+    expect(packsProgrammes.where((p) => p.type == 'PPL').length,
+        greaterThanOrEqualTo(3));
+    expect(packsProgrammes.map((p) => p.jours).toSet(),
+        containsAll([2, 3, 4, 5, 6]));
+    final slugs = catalogue.map((e) => e.slug).toSet();
+    for (final pack in packsProgrammes) {
+      expect(pack.seances.length, pack.jours, reason: pack.titre);
+      for (final sp in pack.seances) {
+        expect(sp.jour, inInclusiveRange(1, 7));
+        expect(sp.seance.exercices.length, greaterThanOrEqualTo(4),
+            reason: '${pack.titre}/${sp.seance.titre}');
+        expect(sp.seance.reposSec, greaterThan(0));
+        for (final e in sp.seance.exercices) {
+          expect(slugs, contains(e.slug), reason: '${pack.titre}/${e.slug}');
+        }
+      }
+    }
+  });
+
+  testWidgets('programmes: filtrer Maison puis 30 min, ouvrir un pack',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MuscuApp());
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('ouvrir-programmes')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ouvrir-programmes')));
+    await tester.pumpAndSettle();
+    expect(find.text('PACKS COMPLETS HEBDOMADAIRES'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('filtre-LIEU-Maison')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('MAISON SANS MATÉRIEL'), findsWidgets);
+    await tester.tap(find.byKey(const Key('filtre-DURÉE PAR SÉANCE-30 min')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('MAISON EXPRESS 30 MIN'), findsWidgets);
+    await tester.ensureVisible(find.byKey(const Key('pack-maison-30-4')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pack-maison-30-4')));
+    await tester.pumpAndSettle();
+    expect(find.text('SEMAINE TYPE'), findsOneWidget);
+    expect(find.text('ADOPTER CE PACK'), findsOneWidget);
+    expect(find.text('LANCER'), findsWidgets);
+  });
 }
