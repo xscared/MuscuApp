@@ -32,7 +32,8 @@ const _label = TextStyle(
   letterSpacing: 1.6,
 );
 
-String fmtDuree(int sec) => '${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}';
+String fmtDuree(int sec) =>
+    '${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}';
 
 /// Réglages du timer de repos, persistés (shared_preferences).
 class ReglagesRepos {
@@ -42,13 +43,14 @@ class ReglagesRepos {
     final sp = await SharedPreferences.getInstance();
     defaut = sp.getInt('repos_defaut') ?? 90;
     presets = (sp.getStringList('repos_presets') ?? ['60', '120', '180'])
-        .map(int.parse).toList();
+        .map(int.parse)
+        .toList();
   }
+
   static Future<void> sauver() async {
     final sp = await SharedPreferences.getInstance();
     await sp.setInt('repos_defaut', defaut);
-    await sp.setStringList(
-        'repos_presets', presets.map((e) => '$e').toList());
+    await sp.setStringList('repos_presets', presets.map((e) => '$e').toList());
   }
 }
 
@@ -84,6 +86,7 @@ class TimerRepos {
           ?.requestNotificationsPermission();
     } catch (_) {}
   }
+
   /// Lance le repos : la bulle flottante apparaît automatiquement,
   /// sans bouton « Bulle » séparé (demande d'Arsene, 2026-12-18).
   static Future<void> lancer(int secondes) async {
@@ -98,41 +101,58 @@ class TimerRepos {
         fin.value = null;
         HapticFeedback.vibrate();
         try {
-          await _notifs.show(2, 'Repos terminé', 'À toi de jouer.',
-              const NotificationDetails(android: AndroidNotificationDetails(
-                  'repos_fin', 'Fin de repos',
-                  importance: Importance.max, priority: Priority.high,
-                  enableVibration: true)));
+          await _notifs.show(
+              2,
+              'Repos terminé',
+              'À toi de jouer.',
+              const NotificationDetails(
+                  android: AndroidNotificationDetails(
+                      'repos_fin', 'Fin de repos',
+                      importance: Importance.max,
+                      priority: Priority.high,
+                      enableVibration: true)));
         } catch (_) {}
       }
     });
     await _initNotifs();
     try {
       await _notifs.show(
-          1, 'Repos en cours', 'Fin dans ${fmtDuree(secondes)}',
-          NotificationDetails(android: AndroidNotificationDetails(
-              'repos', 'Timer de repos',
-              importance: Importance.low, priority: Priority.low,
-              ongoing: true, autoCancel: false,
-              usesChronometer: true, chronometerCountDown: true,
-              when: fin.value!.millisecondsSinceEpoch,
-              showWhen: true)));
+          1,
+          'Repos en cours',
+          'Fin dans ${fmtDuree(secondes)}',
+          NotificationDetails(
+              android: AndroidNotificationDetails('repos', 'Timer de repos',
+                  importance: Importance.low,
+                  priority: Priority.low,
+                  ongoing: true,
+                  autoCancel: false,
+                  usesChronometer: true,
+                  chronometerCountDown: true,
+                  when: fin.value!.millisecondsSinceEpoch,
+                  showWhen: true)));
     } catch (_) {}
   }
+
   static Future<void> arreter() async {
     _tick?.cancel();
     enPause.value = false;
     fin.value = null;
-    try { await _notifs.cancel(1); } catch (_) {}
+    try {
+      await _notifs.cancel(1);
+    } catch (_) {}
   }
+
   static Future<void> pause() async {
     if (fin.value == null || enPause.value) return;
     _restantPause = restant;
     _tick?.cancel();
     enPause.value = true;
     fin.value = null;
-    try { await _notifs.cancel(1); } catch (_) {}
+    try {
+      await _notifs.cancel(1);
+    } catch (_) {}
   }
+
   static Future<void> reprendre() async {
     if (!enPause.value) return;
     final r = _restantPause;
@@ -168,24 +188,29 @@ class BulleRepos extends StatelessWidget {
               const Text('REPOS', style: _label),
               const SizedBox(height: 8),
               Text(fmtDuree(TimerRepos.restant),
-                  style: const TextStyle(color: C.blanc, fontSize: 64,
-                      fontWeight: FontWeight.w900, height: 1,
+                  style: const TextStyle(
+                      color: C.blanc,
+                      fontSize: 64,
+                      fontWeight: FontWeight.w900,
+                      height: 1,
                       fontFeatures: [FontFeature.tabularFigures()])),
               const SizedBox(height: 20),
               Row(children: [
-                Expanded(child: OutlinedButton(
+                Expanded(
+                    child: OutlinedButton(
                   onPressed: () =>
                       pause ? TimerRepos.reprendre() : TimerRepos.pause(),
                   child: Text(pause ? 'REPRENDRE' : 'PAUSE'),
                 )),
                 const SizedBox(width: 8),
-                Expanded(child: OutlinedButton(
-                  onPressed: () =>
-                      TimerRepos.lancer(TimerRepos.restant + 30),
+                Expanded(
+                    child: OutlinedButton(
+                  onPressed: () => TimerRepos.lancer(TimerRepos.restant + 30),
                   child: const Text('+30 s'),
                 )),
                 const SizedBox(width: 8),
-                Expanded(child: FilledButton(
+                Expanded(
+                    child: FilledButton(
                   style: FilledButton.styleFrom(
                       backgroundColor: C.volt, foregroundColor: C.noir),
                   onPressed: () {
@@ -213,13 +238,16 @@ class BulleRepos extends StatelessWidget {
           child,
           if (TimerRepos.actif && TimerRepos.restant > 0)
             Positioned(
-              right: 16, bottom: 110,
+              right: 16,
+              bottom: 110,
               child: GestureDetector(
                 onTap: _ouvrirControles,
                 child: SizedBox(
-                  width: 76, height: 76,
+                  width: 76,
+                  height: 76,
                   child: Stack(alignment: Alignment.center, children: [
-                    SizedBox.expand(child: CircularProgressIndicator(
+                    SizedBox.expand(
+                        child: CircularProgressIndicator(
                       value: TimerRepos.total == 0
                           ? 0
                           : TimerRepos.restant / TimerRepos.total,
@@ -228,17 +256,17 @@ class BulleRepos extends StatelessWidget {
                       backgroundColor: C.ligne,
                     )),
                     Container(
-                      width: 62, height: 62,
+                      width: 62,
+                      height: 62,
                       decoration: const BoxDecoration(
                           color: C.noir, shape: BoxShape.circle),
                       alignment: Alignment.center,
-                      child: Text(
-                          pause ? '❚❚' : fmtDuree(TimerRepos.restant),
-                          style: const TextStyle(color: C.blanc,
-                              fontSize: 18, fontWeight: FontWeight.w900,
-                              fontFeatures: [
-                                FontFeature.tabularFigures()
-                              ])),
+                      child: Text(pause ? '❚❚' : fmtDuree(TimerRepos.restant),
+                          style: const TextStyle(
+                              color: C.blanc,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                              fontFeatures: [FontFeature.tabularFigures()])),
                     ),
                   ]),
                 ),
@@ -254,28 +282,32 @@ class BulleRepos extends StatelessWidget {
 Future<int?> choisirDuree(BuildContext context, int initial, String titre) {
   var sec = initial;
   return showModalBottomSheet<int>(
-    context: context, backgroundColor: C.surface,
+    context: context,
+    backgroundColor: C.surface,
     builder: (context) => StatefulBuilder(
       builder: (context, setS) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Text(titre.toUpperCase(), style: _label),
           const SizedBox(height: 12),
-          Text(fmtDuree(sec), style: const TextStyle(color: C.blanc,
-              fontSize: 56, fontWeight: FontWeight.w900,
-              fontFeatures: [FontFeature.tabularFigures()])),
+          Text(fmtDuree(sec),
+              style: const TextStyle(
+                  color: C.blanc,
+                  fontSize: 56,
+                  fontWeight: FontWeight.w900,
+                  fontFeatures: [FontFeature.tabularFigures()])),
           const SizedBox(height: 12),
           Wrap(spacing: 8, children: [
             for (final d in [-30, -10, -5, 5, 10, 30])
               OutlinedButton(
-                  onPressed: () =>
-                      setS(() => sec = math.max(5, sec + d)),
+                  onPressed: () => setS(() => sec = math.max(5, sec + d)),
                   child: Text(d > 0 ? '+$d s' : '$d s')),
           ]),
           const SizedBox(height: 18),
           FilledButton(
               style: FilledButton.styleFrom(
-                  backgroundColor: C.volt, foregroundColor: C.noir,
+                  backgroundColor: C.volt,
+                  foregroundColor: C.noir,
                   minimumSize: const Size.fromHeight(52)),
               onPressed: () => Navigator.pop(context, sec),
               child: const Text('VALIDER',
@@ -335,73 +367,346 @@ class ExerciceDef {
 
 const _p = 'assets/silhouettes';
 const catalogue = <ExerciceDef>[
-  ExerciceDef('seated-chest-press', 'Développé assis machine', 'Pectoraux', 'Pecs · Triceps'),
-  ExerciceDef('bench-press', 'Développé couché barre', 'Pectoraux', 'Pecs · Triceps'),
-  ExerciceDef('dumbbell-bench-press', 'Développé couché haltères', 'Pectoraux', 'Pecs · Triceps'),
-  ExerciceDef('incline-bench-press', 'Développé incliné', 'Pectoraux', 'Pecs haut · Épaules'),
+  ExerciceDef('seated-chest-press', 'Développé assis machine', 'Pectoraux',
+      'Pecs · Triceps'),
+  ExerciceDef(
+      'bench-press', 'Développé couché barre', 'Pectoraux', 'Pecs · Triceps'),
+  ExerciceDef('dumbbell-bench-press', 'Développé couché haltères', 'Pectoraux',
+      'Pecs · Triceps'),
+  ExerciceDef('incline-bench-press', 'Développé incliné', 'Pectoraux',
+      'Pecs haut · Épaules'),
   ExerciceDef('pec-fly', 'Pec fly / pec deck', 'Pectoraux', 'Pecs'),
   ExerciceDef('cable-fly', 'Écarté poulie', 'Pectoraux', 'Pecs'),
   ExerciceDef('dips', 'Dips', 'Pectoraux', 'Pecs bas · Triceps'),
-  ExerciceDef('seated-dip-machine', 'Dips assis machine', 'Bras', 'Triceps · Pecs'),
+  ExerciceDef(
+      'seated-dip-machine', 'Dips assis machine', 'Bras', 'Triceps · Pecs'),
   ExerciceDef('pushup', 'Pompes', 'Pectoraux', 'Pecs · Triceps'),
   ExerciceDef('pullup', 'Tractions', 'Dos', 'Grand dorsal · Biceps'),
   ExerciceDef('lat-pulldown', 'Tirage vertical', 'Dos', 'Grand dorsal'),
-  ExerciceDef('seated-cable-row', 'Tirage horizontal poulie', 'Dos', 'Dos épaisseur'),
+  ExerciceDef(
+      'seated-cable-row', 'Tirage horizontal poulie', 'Dos', 'Dos épaisseur'),
   ExerciceDef('barbell-row', 'Rowing barre', 'Dos', 'Dorsaux · Lombaires'),
   ExerciceDef('one-arm-row', 'Rowing haltère un bras', 'Dos', 'Grand dorsal'),
   ExerciceDef('machine-row', 'Rowing machine', 'Dos', 'Dos épaisseur'),
   ExerciceDef('deadlift', 'Soulevé de terre', 'Dos', 'Chaîne postérieure'),
   ExerciceDef('shrug', 'Trapèzes (shrug)', 'Dos', 'Trapèzes'),
-  ExerciceDef('barbell-squat', 'Squat barre', 'Jambes', 'Quadriceps · Fessiers'),
-  ExerciceDef('leg-press', 'Presse à cuisses', 'Jambes', 'Quadriceps · Fessiers'),
+  ExerciceDef(
+      'barbell-squat', 'Squat barre', 'Jambes', 'Quadriceps · Fessiers'),
+  ExerciceDef(
+      'leg-press', 'Presse à cuisses', 'Jambes', 'Quadriceps · Fessiers'),
   ExerciceDef('hack-squat', 'Hack squat', 'Jambes', 'Quadriceps'),
   ExerciceDef('leg-extension', 'Leg extension', 'Jambes', 'Quadriceps'),
   ExerciceDef('leg-curl', 'Leg curl', 'Jambes', 'Ischio-jambiers'),
   ExerciceDef('lunge', 'Fentes', 'Jambes', 'Quadriceps · Fessiers'),
   ExerciceDef('calf-raise', 'Mollets debout', 'Jambes', 'Mollets'),
-  ExerciceDef('overhead-press', 'Développé militaire barre', 'Épaules', 'Deltoïdes'),
-  ExerciceDef('dumbbell-shoulder-press', 'Développé épaules haltères', 'Épaules', 'Deltoïdes'),
-  ExerciceDef('shoulder-press-machine', 'Développé militaire machine', 'Épaules', 'Deltoïdes'),
-  ExerciceDef('lateral-raise', 'Élévations latérales', 'Épaules', 'Deltoïdes moyens'),
-  ExerciceDef('front-raise', 'Deltoïdes antérieurs', 'Épaules', 'Deltoïdes avant'),
+  ExerciceDef(
+      'overhead-press', 'Développé militaire barre', 'Épaules', 'Deltoïdes'),
+  ExerciceDef('dumbbell-shoulder-press', 'Développé épaules haltères',
+      'Épaules', 'Deltoïdes'),
+  ExerciceDef('shoulder-press-machine', 'Développé militaire machine',
+      'Épaules', 'Deltoïdes'),
+  ExerciceDef(
+      'lateral-raise', 'Élévations latérales', 'Épaules', 'Deltoïdes moyens'),
+  ExerciceDef(
+      'front-raise', 'Deltoïdes antérieurs', 'Épaules', 'Deltoïdes avant'),
   ExerciceDef('rear-delt-fly', 'Oiseau', 'Épaules', 'Deltoïdes arrière'),
   ExerciceDef('barbell-curl', 'Curl barre', 'Bras', 'Biceps'),
   ExerciceDef('dumbbell-curl', 'Curl haltères', 'Bras', 'Biceps'),
   ExerciceDef('cable-curl', 'Curl poulie barre', 'Bras', 'Biceps'),
-  ExerciceDef('cable-hammer-curl', 'Curl hammer poulie', 'Bras', 'Brachial · Biceps'),
-  ExerciceDef('triceps-pushdown', 'Extension triceps poulie', 'Bras', 'Triceps'),
-  ExerciceDef('overhead-triceps-extension', 'Extension triceps au-dessus de la tête', 'Bras', 'Triceps (longue portion)'),
+  ExerciceDef(
+      'cable-hammer-curl', 'Curl hammer poulie', 'Bras', 'Brachial · Biceps'),
+  ExerciceDef(
+      'triceps-pushdown', 'Extension triceps poulie', 'Bras', 'Triceps'),
+  ExerciceDef(
+      'overhead-triceps-extension',
+      'Extension triceps au-dessus de la tête',
+      'Bras',
+      'Triceps (longue portion)'),
   ExerciceDef('skull-crusher', 'Barre au front', 'Bras', 'Triceps'),
   ExerciceDef('cable-crunch', 'Crunch poulie haute', 'Abdos', 'Grand droit'),
   ExerciceDef('ab-crunch-machine', 'Crunch machine', 'Abdos', 'Grand droit'),
   ExerciceDef('crunch', 'Crunch au sol', 'Abdos', 'Grand droit'),
-  ExerciceDef('hanging-leg-raise', 'Relevé de jambes suspendu', 'Abdos', 'Bas des abdos'),
+  ExerciceDef('hanging-leg-raise', 'Relevé de jambes suspendu', 'Abdos',
+      'Bas des abdos'),
   ExerciceDef('plank', 'Planche', 'Abdos', 'Gainage'),
   ExerciceDef('treadmill', 'Tapis de course', 'Cardio', 'Cardio'),
   ExerciceDef('rowing-machine', 'Rameur', 'Cardio', 'Cardio · Dos'),
   ExerciceDef('stationary-bike', 'Vélo', 'Cardio', 'Cardio · Jambes'),
 ];
 
-ExerciceDef parSlug(String slug) =>
-    catalogue.firstWhere((e) => e.slug == slug);
+ExerciceDef parSlug(String slug) => catalogue.firstWhere((e) => e.slug == slug);
 
 /// Programme Haut/Bas (structure). Les poids/reps personnels sont
 /// chargés depuis assets/programme_perso.json s'il est présent
 /// (fichier local, non versionné dans le dépôt public).
 const programme = <String, List<String>>{
-  'Haut 1': ['seated-chest-press','seated-dip-machine','seated-cable-row','shoulder-press-machine','overhead-triceps-extension','cable-curl'],
-  'Bas 1': ['barbell-squat','leg-extension','leg-curl','cable-crunch','shrug'],
-  'Haut 2': ['lat-pulldown','incline-bench-press','pec-fly','front-raise','lateral-raise','cable-hammer-curl'],
-  'Bas 2': ['leg-press','leg-extension','leg-curl','cable-crunch','shrug'],
+  'Haut 1': [
+    'seated-chest-press',
+    'seated-dip-machine',
+    'seated-cable-row',
+    'shoulder-press-machine',
+    'overhead-triceps-extension',
+    'cable-curl'
+  ],
+  'Bas 1': [
+    'barbell-squat',
+    'leg-extension',
+    'leg-curl',
+    'cable-crunch',
+    'shrug'
+  ],
+  'Haut 2': [
+    'lat-pulldown',
+    'incline-bench-press',
+    'pec-fly',
+    'front-raise',
+    'lateral-raise',
+    'cable-hammer-curl'
+  ],
+  'Bas 2': ['leg-press', 'leg-extension', 'leg-curl', 'cable-crunch', 'shrug'],
 };
+
 /// Jour ISO (1=lundi) -> séance préférée.
-const joursPreferes = <int, String>{2:'Haut 1',3:'Bas 1',5:'Haut 2',6:'Bas 2'};
+const joursPreferes = <int, String>{
+  2: 'Haut 1',
+  3: 'Bas 1',
+  5: 'Haut 2',
+  6: 'Bas 2'
+};
 
 Seance seanceProgramme(String titre) => Seance(
       titre,
       DateTime.now(),
       [for (final slug in programme[titre]!) ExerciceSeance(parSlug(slug))],
     );
+
+// ---------- Suggestions de séances ----------
+/// Séance proposée prête à lancer ou à ajouter au programme.
+/// Exercices issus du catalogue 45 (silhouettes sans visage).
+class ExerciceSuggere {
+  const ExerciceSuggere(this.slug, this.series, this.reps,
+      {this.unite = 'reps'});
+  final String slug;
+  final int series;
+  final int reps;
+  final String unite; // reps | s | min | reps/jambe
+  String get prescription => switch (unite) {
+        's' => '$series × $reps s',
+        'min' => '$series × $reps min',
+        'reps/jambe' => '$series × $reps / jambe',
+        _ => '$series × $reps',
+      };
+}
+
+class SuggestionSeance {
+  const SuggestionSeance({
+    required this.id,
+    required this.titre,
+    required this.dureeMin,
+    required this.niveau,
+    required this.muscles,
+    required this.exercices,
+  });
+  final String id, titre, niveau, muscles;
+  final int dureeMin;
+  final List<ExerciceSuggere> exercices;
+  ExerciceDef get imageDef => parSlug(exercices.first.slug);
+  bool get jambesLourdes => id == 'legs';
+
+  /// Séance live / programme : 1 série d'échauffement + séries prescrites.
+  /// Poids à 0 : à régler pendant la séance (pas de charge inventée).
+  Seance versSeance(DateTime date) => Seance(
+        titre,
+        date,
+        [
+          for (final e in exercices)
+            ExerciceSeance(parSlug(e.slug), series: [
+              Serie(reps: e.reps, poids: 0, echauffement: true),
+              for (var i = 0; i < e.series; i++) Serie(reps: e.reps, poids: 0),
+            ]),
+        ],
+        dureeMin: dureeMin,
+      );
+}
+
+const suggestions = <SuggestionSeance>[
+  SuggestionSeance(
+    id: 'push',
+    titre: 'Push',
+    dureeMin: 50,
+    niveau: 'Intermédiaire',
+    muscles: 'Pectoraux · Épaules · Triceps',
+    exercices: [
+      ExerciceSuggere('bench-press', 4, 8),
+      ExerciceSuggere('incline-bench-press', 3, 10),
+      ExerciceSuggere('shoulder-press-machine', 3, 10),
+      ExerciceSuggere('lateral-raise', 3, 14),
+      ExerciceSuggere('triceps-pushdown', 3, 12),
+    ],
+  ),
+  SuggestionSeance(
+    id: 'pull',
+    titre: 'Pull',
+    dureeMin: 50,
+    niveau: 'Intermédiaire',
+    muscles: 'Dos · Biceps · Deltoïdes arrière',
+    exercices: [
+      ExerciceSuggere('lat-pulldown', 4, 10),
+      ExerciceSuggere('seated-cable-row', 3, 10),
+      ExerciceSuggere('one-arm-row', 3, 12),
+      ExerciceSuggere('rear-delt-fly', 3, 14),
+      ExerciceSuggere('cable-hammer-curl', 3, 12),
+    ],
+  ),
+  SuggestionSeance(
+    id: 'haut',
+    titre: 'Haut du corps',
+    dureeMin: 55,
+    niveau: 'Intermédiaire',
+    muscles: 'Pecs · Dos · Épaules · Bras',
+    exercices: [
+      ExerciceSuggere('seated-chest-press', 3, 10),
+      ExerciceSuggere('lat-pulldown', 3, 10),
+      ExerciceSuggere('dumbbell-shoulder-press', 3, 10),
+      ExerciceSuggere('machine-row', 3, 10),
+      ExerciceSuggere('dumbbell-curl', 3, 12),
+      ExerciceSuggere('triceps-pushdown', 3, 12),
+    ],
+  ),
+  SuggestionSeance(
+    id: 'bras-epaules',
+    titre: 'Bras + épaules',
+    dureeMin: 40,
+    niveau: 'Tous niveaux',
+    muscles: 'Épaules · Biceps · Triceps',
+    exercices: [
+      ExerciceSuggere('overhead-press', 3, 8),
+      ExerciceSuggere('lateral-raise', 3, 14),
+      ExerciceSuggere('barbell-curl', 3, 10),
+      ExerciceSuggere('skull-crusher', 3, 10),
+      ExerciceSuggere('cable-hammer-curl', 2, 12),
+      ExerciceSuggere('overhead-triceps-extension', 2, 12),
+    ],
+  ),
+  SuggestionSeance(
+    id: 'full-body',
+    titre: 'Full body express',
+    dureeMin: 30,
+    niveau: 'Débutant',
+    muscles: 'Corps entier',
+    exercices: [
+      ExerciceSuggere('leg-press', 3, 10),
+      ExerciceSuggere('seated-chest-press', 3, 10),
+      ExerciceSuggere('seated-cable-row', 3, 10),
+      ExerciceSuggere('lunge', 2, 10, unite: 'reps/jambe'),
+      ExerciceSuggere('plank', 3, 40, unite: 's'),
+    ],
+  ),
+  SuggestionSeance(
+    id: 'abdos-cardio',
+    titre: 'Abdos + cardio',
+    dureeMin: 30,
+    niveau: 'Tous niveaux',
+    muscles: 'Abdos · Gainage · Cardio',
+    exercices: [
+      ExerciceSuggere('rowing-machine', 1, 10, unite: 'min'),
+      ExerciceSuggere('cable-crunch', 3, 14),
+      ExerciceSuggere('hanging-leg-raise', 3, 12),
+      ExerciceSuggere('crunch', 3, 15),
+      ExerciceSuggere('plank', 3, 40, unite: 's'),
+      ExerciceSuggere('stationary-bike', 1, 10, unite: 'min'),
+    ],
+  ),
+  SuggestionSeance(
+    id: 'maison',
+    titre: 'Express maison',
+    dureeMin: 25,
+    niveau: 'Tous niveaux',
+    muscles: 'Sans machine · Poids du corps',
+    exercices: [
+      ExerciceSuggere('pushup', 4, 15),
+      ExerciceSuggere('lunge', 3, 12, unite: 'reps/jambe'),
+      ExerciceSuggere('calf-raise', 3, 20),
+      ExerciceSuggere('crunch', 3, 15),
+      ExerciceSuggere('plank', 3, 40, unite: 's'),
+    ],
+  ),
+  SuggestionSeance(
+    id: 'legs',
+    titre: 'Legs',
+    dureeMin: 55,
+    niveau: 'Intermédiaire',
+    muscles: 'Quadriceps · Ischios · Mollets',
+    exercices: [
+      ExerciceSuggere('barbell-squat', 4, 6),
+      ExerciceSuggere('leg-press', 3, 10),
+      ExerciceSuggere('leg-curl', 3, 12),
+      ExerciceSuggere('leg-extension', 3, 12),
+      ExerciceSuggere('calf-raise', 4, 15),
+    ],
+  ),
+];
+
+/// Mention contextuelle selon le programme Haut/Bas de la semaine.
+/// Sobre, sans promesse santé/médicale.
+String texteContexteSuggestions(DateTime now) {
+  final aujourdhui = joursPreferes[now.weekday];
+  final demain = joursPreferes[now.weekday % 7 + 1];
+  if (aujourdhui != null && demain != null && demain.startsWith('Bas')) {
+    return 'Aujourd’hui : $aujourdhui prévu — jambes lourdes '
+        'déconseillées avant $demain demain.';
+  }
+  if (aujourdhui != null) {
+    return 'Aujourd’hui : $aujourdhui prévu. '
+        'Ces suggestions complètent ta semaine Haut / Bas.';
+  }
+  if (demain != null) {
+    return 'Repos aujourd’hui — $demain demain. '
+        'Une suggestion légère peut s’ajouter si tu veux bouger.';
+  }
+  return 'Jour de repos dans ton programme Haut / Bas. '
+      'Choisis une suggestion selon ton énergie du jour.';
+}
+
+/// Ordre adapté au contexte : haut du corps d'abord un jour Haut,
+/// jambes lourdes en dernier la veille (ou le jour) d'une séance Bas.
+List<SuggestionSeance> suggestionsOrdonnees(DateTime now) {
+  final aujourdhui = joursPreferes[now.weekday] ?? '';
+  final demain = joursPreferes[now.weekday % 7 + 1] ?? '';
+  int score(SuggestionSeance s) {
+    var v = 0;
+    if (s.jambesLourdes &&
+        (aujourdhui.startsWith('Bas') || demain.startsWith('Bas'))) {
+      v += 10;
+    }
+    if (s.id == 'full-body' && demain.startsWith('Bas')) v += 5;
+    if (aujourdhui.startsWith('Haut') &&
+        const {'push', 'pull', 'haut'}.contains(s.id)) {
+      v -= 2;
+    }
+    return v;
+  }
+
+  final indexees = suggestions.asMap().entries.toList()
+    ..sort((a, b) {
+      final d = score(a.value).compareTo(score(b.value));
+      return d != 0 ? d : a.key.compareTo(b.key);
+    });
+  return [for (final e in indexees) e.value];
+}
+
+String? badgeSuggestion(SuggestionSeance s, DateTime now) {
+  final demain = joursPreferes[now.weekday % 7 + 1] ?? '';
+  if (s.jambesLourdes && demain.startsWith('Bas')) {
+    return 'À PLACER LOIN DE ${demain.toUpperCase()}';
+  }
+  final aujourdhui = joursPreferes[now.weekday] ?? '';
+  if (aujourdhui.startsWith('Haut') &&
+      const {'push', 'pull', 'haut'}.contains(s.id)) {
+    return 'COMPATIBLE AVEC AUJOURD’HUI';
+  }
+  return null;
+}
 
 class Serie {
   Serie({this.reps = 10, this.poids = 20, this.echauffement = false});
@@ -412,8 +717,8 @@ class Serie {
 
 class ExerciceSeance {
   ExerciceSeance(this.def, {List<Serie>? series})
-      : series = series ??
-            [Serie(echauffement: true), Serie(), Serie(), Serie()];
+      : series =
+            series ?? [Serie(echauffement: true), Serie(), Serie(), Serie()];
   final ExerciceDef def;
   final List<Serie> series;
   bool favori = false;
@@ -471,9 +776,24 @@ class _CoquilleState extends State<Coquille> {
                 m['titre'] as String,
                 DateTime.parse(m['date'] as String),
                 [
-                  for (final slug in (m['exercices'] as List).cast<String>())
-                    ExerciceSeance(parSlug(slug))
+                  for (final e in m['exercices'] as List)
+                    if (e is String)
+                      ExerciceSeance(parSlug(e))
+                    else
+                      ExerciceSeance(
+                        parSlug((e as Map<String, dynamic>)['slug'] as String),
+                        series: [
+                          for (final x in (e['series'] as List? ?? const [])
+                              .cast<Map<String, dynamic>>())
+                            Serie(
+                              reps: (x['reps'] as num).toInt(),
+                              poids: (x['poids'] as num).toDouble(),
+                              echauffement: x['echauffement'] == true,
+                            ),
+                        ],
+                      ),
                 ],
+                dureeMin: (m['dureeMin'] as num?)?.toInt() ?? 55,
               ),
           ]));
     } catch (_) {}
@@ -489,7 +809,21 @@ class _CoquilleState extends State<Coquille> {
             {
               'titre': x.titre,
               'date': x.date.toIso8601String(),
-              'exercices': [for (final e in x.exercices) e.def.slug],
+              'dureeMin': x.dureeMin,
+              'exercices': [
+                for (final e in x.exercices)
+                  {
+                    'slug': e.def.slug,
+                    'series': [
+                      for (final serie in e.series)
+                        {
+                          'reps': serie.reps,
+                          'poids': serie.poids,
+                          'echauffement': serie.echauffement,
+                        },
+                    ],
+                  },
+              ],
             }
         ]));
   }
@@ -498,7 +832,10 @@ class _CoquilleState extends State<Coquille> {
   Future<void> _nouvelleSeance() async {
     final creee = await Navigator.push<Seance>(
       context,
-      MaterialPageRoute(builder: (_) => const NouvelleSeance()),
+      MaterialPageRoute(
+          builder: (_) => NouvelleSeance(
+              onLancerSuggestion: _lancerSuggestion,
+              onAjouterSuggestion: _ajouterSuggestion)),
     );
     if (creee != null && mounted) {
       setState(() => seances.insert(0, creee));
@@ -507,13 +844,99 @@ class _CoquilleState extends State<Coquille> {
   }
 
   Future<void> _demarrerSeance(Seance modele) async {
-    final seance = Seance(modele.titre, DateTime.now(),
-        [for (final e in modele.exercices) ExerciceSeance(e.def)]);
+    final seance = Seance(
+        modele.titre,
+        DateTime.now(),
+        [
+          for (final e in modele.exercices)
+            ExerciceSeance(e.def, series: [
+              for (final x in e.series)
+                Serie(
+                    reps: x.reps, poids: x.poids, echauffement: x.echauffement),
+            ]),
+        ],
+        dureeMin: modele.dureeMin);
     final finie = await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (_) => SeanceLive(seance: seance)),
     );
     if (finie == true && mounted) setState(() => seances.insert(0, seance));
+  }
+
+  /// Lancer une suggestion : même flux live que le programme
+  /// (timer bulle auto, confirmation de fin de séance).
+  Future<void> _lancerSuggestion(SuggestionSeance suggestion) =>
+      _demarrerSeance(suggestion.versSeance(DateTime.now()));
+
+  /// Ajouter une suggestion au programme : choix du jour LUN-DIM,
+  /// puis séance persistée comme les séances créées (shared_preferences),
+  /// visible dans TON PROGRAMME et le Calendrier.
+  Future<void> _ajouterSuggestion(SuggestionSeance suggestion) async {
+    const jours = ['LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM', 'DIM'];
+    const joursLongs = [
+      'LUNDI',
+      'MARDI',
+      'MERCREDI',
+      'JEUDI',
+      'VENDREDI',
+      'SAMEDI',
+      'DIMANCHE'
+    ];
+    final jour = await showModalBottomSheet<int>(
+      context: context,
+      backgroundColor: C.surface,
+      builder: (context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('AJOUTER « ${suggestion.titre.toUpperCase()} »', style: _label),
+          const SizedBox(height: 6),
+          const Text('Quel jour dans ton programme ?',
+              style: TextStyle(
+                  color: C.blanc, fontSize: 17, fontWeight: FontWeight.w800)),
+          if (suggestion.jambesLourdes) ...[
+            const SizedBox(height: 8),
+            const Text(
+                'Jambes lourdes : évite si possible la veille de '
+                'Bas 1 (mer) et Bas 2 (sam).',
+                style: TextStyle(color: C.gris, fontSize: 13, height: 1.4)),
+          ],
+          const SizedBox(height: 14),
+          for (var i = 1; i <= 7; i++)
+            ListTile(
+              key: Key('suggestion-jour-$i'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(joursLongs[i - 1],
+                  style: const TextStyle(
+                      color: C.blanc, fontWeight: FontWeight.w800)),
+              trailing: Text(
+                  joursPreferes[i] ??
+                      (i == DateTime.now().weekday ? 'AUJOURD’HUI' : ''),
+                  style: const TextStyle(
+                      color: C.volt,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1)),
+              onTap: () => Navigator.pop(context, i),
+            ),
+        ]),
+      ),
+    );
+    if (jour == null || !mounted) return;
+    final now = DateTime.now();
+    var delta = jour - now.weekday;
+    if (delta < 0) delta += 7;
+    final date = DateTime(now.year, now.month, now.day + delta);
+    setState(() => seances.insert(0, suggestion.versSeance(date)));
+    await _sauverSeancesPerso();
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        backgroundColor: C.surface,
+        content: Text(
+            '« ${suggestion.titre} » ajoutée le '
+            '${jours[jour - 1]} à ton programme.',
+            style: const TextStyle(color: C.blanc)),
+      ));
+    }
   }
 
   /// Applique poids/reps personnels depuis le backup importé, si présent.
@@ -525,14 +948,14 @@ class _CoquilleState extends State<Coquille> {
         final cible = seances.where((x) => x.titre == s['titre']).firstOrNull;
         if (cible == null) continue;
         for (final e in (s['exercices'] as List).cast<Map<String, dynamic>>()) {
-          final ex = cible.exercices
-              .where((x) => x.def.slug == e['slug'])
-              .firstOrNull;
+          final ex =
+              cible.exercices.where((x) => x.def.slug == e['slug']).firstOrNull;
           if (ex == null) continue;
           ex.series
             ..clear()
             ..addAll([
-              for (final x in (e['series'] as List).cast<Map<String, dynamic>>())
+              for (final x
+                  in (e['series'] as List).cast<Map<String, dynamic>>())
                 Serie(
                   reps: (x['reps'] as num).toInt(),
                   poids: (x['poids'] as num).toDouble(),
@@ -554,9 +977,15 @@ class _CoquilleState extends State<Coquille> {
           seances: seances,
           onDemarrer: _demarrer,
           onNouvelle: _nouvelleSeance,
-          onOuvrir: _demarrerSeance),
+          onOuvrir: _demarrerSeance,
+          onLancerSuggestion: _lancerSuggestion,
+          onAjouterSuggestion: _ajouterSuggestion),
       const Bibliotheque(),
-      Calendrier(seances: seances, onNouvelle: _nouvelleSeance),
+      Calendrier(
+          seances: seances,
+          onNouvelle: _nouvelleSeance,
+          onLancerSuggestion: _lancerSuggestion,
+          onAjouterSuggestion: _ajouterSuggestion),
       Stats(seances: seances),
       const Parametres(),
     ];
@@ -582,8 +1011,7 @@ class _CoquilleState extends State<Coquille> {
     );
   }
 
-  NavigationDestination _dest(
-      IconData off, IconData on, String label, int i) {
+  NavigationDestination _dest(IconData off, IconData on, String label, int i) {
     return NavigationDestination(
       icon: Icon(off, color: C.grisFonce),
       selectedIcon: Icon(on, color: C.volt),
@@ -609,11 +1037,15 @@ class Accueil extends StatelessWidget {
       required this.seances,
       required this.onDemarrer,
       required this.onNouvelle,
-      required this.onOuvrir});
+      required this.onOuvrir,
+      required this.onLancerSuggestion,
+      required this.onAjouterSuggestion});
   final List<Seance> seances;
   final VoidCallback onDemarrer;
   final VoidCallback onNouvelle;
   final void Function(Seance) onOuvrir;
+  final void Function(SuggestionSeance) onLancerSuggestion;
+  final void Function(SuggestionSeance) onAjouterSuggestion;
 
   @override
   Widget build(BuildContext context) {
@@ -663,9 +1095,15 @@ class Accueil extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('AUJOURD’HUI · ${joursPreferes[DateTime.now().weekday] ?? 'REPOS'}'.toUpperCase(), style: _label),
+                  Text(
+                      'AUJOURD’HUI · ${joursPreferes[DateTime.now().weekday] ?? 'REPOS'}'
+                          .toUpperCase(),
+                      style: _label),
                   const SizedBox(height: 8),
-                  Text((joursPreferes[DateTime.now().weekday] ?? 'Haut 1').toUpperCase().replaceAll(' ', '\n'),
+                  Text(
+                      (joursPreferes[DateTime.now().weekday] ?? 'Haut 1')
+                          .toUpperCase()
+                          .replaceAll(' ', '\n'),
                       style: TextStyle(
                           color: C.blanc,
                           fontSize: 56,
@@ -714,7 +1152,9 @@ class Accueil extends StatelessWidget {
                 shape: const RoundedRectangleBorder(
                     borderRadius: BorderRadius.all(Radius.circular(4))),
                 textStyle: const TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w800, letterSpacing: .4),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: .4),
               ),
             ),
           ),
@@ -735,6 +1175,10 @@ class Accueil extends StatelessWidget {
           ),
         ),
         for (final s in seances) _ligneHistorique(s),
+        // Suggestions après le programme : une séance créée/ajoutée
+        // reste visible immédiatement en haut de TON PROGRAMME.
+        SectionSuggestions(
+            onLancer: onLancerSuggestion, onAjouter: onAjouterSuggestion),
         const SizedBox(height: 32),
       ],
     );
@@ -742,54 +1186,258 @@ class Accueil extends StatelessWidget {
 
   Widget _ligneHistorique(Seance s) {
     const mois = [
-      'JANV', 'FÉVR', 'MARS', 'AVR', 'MAI', 'JUIN',
-      'JUIL', 'AOÛT', 'SEPT', 'OCT', 'NOV', 'DÉC'
+      'JANV',
+      'FÉVR',
+      'MARS',
+      'AVR',
+      'MAI',
+      'JUIN',
+      'JUIL',
+      'AOÛT',
+      'SEPT',
+      'OCT',
+      'NOV',
+      'DÉC'
     ];
     return InkWell(
       onTap: () => onOuvrir(s),
       child: Container(
-      decoration: const BoxDecoration(
-        border: Border(bottom: BorderSide(color: C.ligne)),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-      child: Row(
-        children: [
-          SizedBox(
-            width: 52,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('${s.date.day}',
-                    style: const TextStyle(
-                        color: C.blanc,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        height: 1)),
-                Text(mois[s.date.month - 1], style: _label),
-              ],
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: C.ligne)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 52,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${s.date.day}',
+                      style: const TextStyle(
+                          color: C.blanc,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          height: 1)),
+                  Text(mois[s.date.month - 1], style: _label),
+                ],
+              ),
             ),
-          ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(s.titre.toUpperCase(),
+                      style: const TextStyle(
+                          color: C.blanc,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: .3)),
+                  const SizedBox(height: 3),
+                  Text('${s.exercices.length} exercices · ${s.dureeMin} min',
+                      style: const TextStyle(color: C.gris, fontSize: 13)),
+                ],
+              ),
+            ),
+            const Icon(Icons.play_arrow, color: C.volt, size: 22),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------- Section Suggestions (Accueil / page dédiée) ----------
+class SectionSuggestions extends StatelessWidget {
+  const SectionSuggestions(
+      {super.key, required this.onLancer, required this.onAjouter});
+  final void Function(SuggestionSeance) onLancer;
+  final void Function(SuggestionSeance) onAjouter;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const Padding(
+        padding: EdgeInsets.fromLTRB(20, 28, 20, 6),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Flexible(child: Text('SUGGESTIONS', style: _label)),
+            Text('PRÊTES À LANCER',
+                style: TextStyle(
+                    color: C.volt,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.6)),
+          ],
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+        child: Text(texteContexteSuggestions(now),
+            style: const TextStyle(color: C.gris, fontSize: 13, height: 1.4)),
+      ),
+      for (final suggestion in suggestionsOrdonnees(now))
+        CarteSuggestion(
+            suggestion: suggestion,
+            badge: badgeSuggestion(suggestion, now),
+            onLancer: () => onLancer(suggestion),
+            onAjouter: () => onAjouter(suggestion)),
+    ]);
+  }
+}
+
+class CarteSuggestion extends StatelessWidget {
+  const CarteSuggestion(
+      {super.key,
+      required this.suggestion,
+      required this.badge,
+      required this.onLancer,
+      required this.onAjouter});
+  final SuggestionSeance suggestion;
+  final String? badge;
+  final VoidCallback onLancer;
+  final VoidCallback onAjouter;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: C.surface,
+        border: Border.all(color: C.ligne),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Image.asset(suggestion.imageDef.photo,
+              width: 84, height: 84, fit: BoxFit.cover),
+          const SizedBox(width: 14),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(s.titre.toUpperCase(),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(suggestion.titre.toUpperCase(),
+                  style: const TextStyle(
+                      color: C.blanc,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: .3)),
+              const SizedBox(height: 4),
+              Text(
+                  '${suggestion.dureeMin} MIN · '
+                  '${suggestion.niveau.toUpperCase()}',
+                  style: const TextStyle(
+                      color: C.volt,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.2)),
+              const SizedBox(height: 4),
+              Text(suggestion.muscles,
+                  style: const TextStyle(color: C.gris, fontSize: 13)),
+              if (badge != null) ...[
+                const SizedBox(height: 6),
+                Text(badge!,
                     style: const TextStyle(
                         color: C.blanc,
-                        fontSize: 16,
+                        fontSize: 10,
                         fontWeight: FontWeight.w800,
-                        letterSpacing: .3)),
-                const SizedBox(height: 3),
-                Text(
-                    '${s.exercices.length} exercices · ${s.dureeMin} min',
-                    style: const TextStyle(color: C.gris, fontSize: 13)),
+                        letterSpacing: 1)),
               ],
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        const Divider(height: 1),
+        const SizedBox(height: 10),
+        for (final e in suggestion.exercices)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: Row(children: [
+              Expanded(
+                  child: Text(parSlug(e.slug).nom,
+                      style: const TextStyle(color: C.blanc, fontSize: 14))),
+              Text(e.prescription,
+                  style: const TextStyle(
+                      color: C.volt,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: [FontFeature.tabularFigures()])),
+            ]),
+          ),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(
+            child: SizedBox(
+              height: 48,
+              child: FilledButton(
+                key: Key('suggestion-lancer-${suggestion.id}'),
+                onPressed: onLancer,
+                style: FilledButton.styleFrom(
+                  backgroundColor: C.volt,
+                  foregroundColor: C.noir,
+                  shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(4))),
+                  textStyle: const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w900),
+                ),
+                child: const Text('LANCER'),
+              ),
             ),
           ),
-          const Icon(Icons.play_arrow, color: C.volt, size: 22),
-        ],
+          const SizedBox(width: 8),
+          Expanded(
+            child: SizedBox(
+              height: 48,
+              child: OutlinedButton(
+                key: Key('suggestion-ajouter-${suggestion.id}'),
+                onPressed: onAjouter,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: C.blanc,
+                  side: const BorderSide(color: C.ligne, width: 1.2),
+                  shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(4))),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  textStyle: const TextStyle(
+                      fontSize: 11, fontWeight: FontWeight.w800),
+                ),
+                child: const Text('AJOUTER À MON PROGRAMME',
+                    textAlign: TextAlign.center),
+              ),
+            ),
+          ),
+        ]),
+      ]),
+    );
+  }
+}
+
+/// Page suggestions (depuis Nouvelle séance / Calendrier).
+/// Lancer referme la pile jusqu'à l'Accueil puis ouvre la séance live.
+class SuggestionsPage extends StatelessWidget {
+  const SuggestionsPage(
+      {super.key, required this.onLancer, required this.onAjouter});
+  final void Function(SuggestionSeance) onLancer;
+  final void Function(SuggestionSeance) onAjouter;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('SUGGESTIONS',
+            style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5)),
       ),
-      ),
+      body: ListView(children: [
+        SectionSuggestions(
+          onLancer: (suggestion) {
+            Navigator.popUntil(context, (route) => route.isFirst);
+            onLancer(suggestion);
+          },
+          onAjouter: onAjouter,
+        ),
+        const SizedBox(height: 20),
+      ]),
     );
   }
 }
@@ -798,7 +1446,10 @@ class Accueil extends StatelessWidget {
 /// Création d'une séance : libre ou depuis un modèle (Haut 1, Bas 1…),
 /// nom, jour, exercices choisis dans la bibliothèque.
 class NouvelleSeance extends StatefulWidget {
-  const NouvelleSeance({super.key});
+  const NouvelleSeance(
+      {super.key, this.onLancerSuggestion, this.onAjouterSuggestion});
+  final void Function(SuggestionSeance)? onLancerSuggestion;
+  final void Function(SuggestionSeance)? onAjouterSuggestion;
   @override
   State<NouvelleSeance> createState() => _NouvelleSeanceState();
 }
@@ -838,7 +1489,10 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
   @override
   Widget build(BuildContext context) {
     const jours = ['LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM', 'DIM'];
-    final categories = ['Tout', ...{for (final e in catalogue) e.categorie}];
+    final categories = [
+      'Tout',
+      ...{for (final e in catalogue) e.categorie}
+    ];
     final visibles = catalogue
         .where((e) => _categorie == 'Tout' || e.categorie == _categorie)
         .toList();
@@ -852,6 +1506,33 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
         children: [
+          if (widget.onLancerSuggestion != null &&
+              widget.onAjouterSuggestion != null) ...[
+            SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) => SuggestionsPage(
+                          onLancer: widget.onLancerSuggestion!,
+                          onAjouter: widget.onAjouterSuggestion!)),
+                ),
+                icon: const Icon(Icons.bolt, size: 20),
+                label: const Text('VOIR LES SUGGESTIONS'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: C.volt,
+                  side: const BorderSide(color: C.volt, width: 1.4),
+                  shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(4))),
+                  textStyle: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w800),
+                ),
+              ),
+            ),
+            const SizedBox(height: 24),
+          ],
           const Text('NOM DE LA SÉANCE', style: _label),
           const SizedBox(height: 8),
           TextField(
@@ -860,10 +1541,10 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
             decoration: const InputDecoration(
               hintText: 'Ex. Haut 3, Bras, Séance libre…',
               hintStyle: TextStyle(color: C.grisFonce),
-              enabledBorder: OutlineInputBorder(
-                  borderSide: BorderSide(color: C.ligne)),
-              focusedBorder: OutlineInputBorder(
-                  borderSide: BorderSide(color: C.volt)),
+              enabledBorder:
+                  OutlineInputBorder(borderSide: BorderSide(color: C.ligne)),
+              focusedBorder:
+                  OutlineInputBorder(borderSide: BorderSide(color: C.volt)),
             ),
           ),
           const SizedBox(height: 24),
@@ -912,7 +1593,8 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
               ),
           ]),
           const SizedBox(height: 24),
-          Text('EXERCICES · ${_choisis.length} CHOISI${_choisis.length > 1 ? 'S' : ''}',
+          Text(
+              'EXERCICES · ${_choisis.length} CHOISI${_choisis.length > 1 ? 'S' : ''}',
               style: _label),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -961,8 +1643,8 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
                 disabledBackgroundColor: C.surface,
                 shape: const RoundedRectangleBorder(
                     borderRadius: BorderRadius.all(Radius.circular(4))),
-                textStyle: const TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w800),
+                textStyle:
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
               ),
               child: Text(_choisis.isEmpty
                   ? 'CHOISIS AU MOINS 1 EXERCICE'
@@ -985,25 +1667,37 @@ class Bibliotheque extends StatefulWidget {
 class _BibliothequeState extends State<Bibliotheque> {
   String filtre = 'Tous';
   static const categories = [
-    'Tous', 'Pectoraux', 'Dos', 'Jambes', 'Épaules', 'Bras', 'Abdos', 'Cardio'
+    'Tous',
+    'Pectoraux',
+    'Dos',
+    'Jambes',
+    'Épaules',
+    'Bras',
+    'Abdos',
+    'Cardio'
   ];
 
   @override
   Widget build(BuildContext context) {
-    final liste =
-        catalogue.where((e) => filtre == 'Tous' || e.categorie == filtre).toList();
+    final liste = catalogue
+        .where((e) => filtre == 'Tous' || e.categorie == filtre)
+        .toList();
     return ListView(
       padding: EdgeInsets.zero,
       children: [
         const Padding(
           padding: EdgeInsets.fromLTRB(20, 22, 20, 4),
-          child: Text('EXERCICES', style: TextStyle(
-              color: C.blanc, fontSize: 32, fontWeight: FontWeight.w900,
-              letterSpacing: -.5)),
+          child: Text('EXERCICES',
+              style: TextStyle(
+                  color: C.blanc,
+                  fontSize: 32,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: -.5)),
         ),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Text('${catalogue.length} mouvements · silhouette et vidéo sur chaque fiche',
+          child: Text(
+              '${catalogue.length} mouvements · silhouette et vidéo sur chaque fiche',
               style: const TextStyle(color: C.gris, fontSize: 13)),
         ),
         // Filtres texte, soulignement volt — pas de chips bonbon.
@@ -1162,8 +1856,7 @@ class FicheExercice extends StatelessWidget {
                       Image.asset(def.photo, fit: BoxFit.cover),
                       ColoredBox(color: Colors.black.withValues(alpha: .45)),
                       const Center(
-                        child: Icon(Icons.play_arrow,
-                            color: C.volt, size: 56),
+                        child: Icon(Icons.play_arrow, color: C.volt, size: 56),
                       ),
                     ],
                   ),
@@ -1171,9 +1864,12 @@ class FicheExercice extends StatelessWidget {
                 const SizedBox(height: 28),
                 const Text('EXÉCUTION', style: _label),
                 const SizedBox(height: 12),
-                _etape('01', 'Échauffe-toi avec une série légère, sans aller à l’échec.'),
-                _etape('02', 'Contrôle la phase excentrique, 2 secondes de descente.'),
-                _etape('03', 'Note chaque série : c’est ce qui fait progresser tes charges.'),
+                _etape('01',
+                    'Échauffe-toi avec une série légère, sans aller à l’échec.'),
+                _etape('02',
+                    'Contrôle la phase excentrique, 2 secondes de descente.'),
+                _etape('03',
+                    'Note chaque série : c’est ce qui fait progresser tes charges.'),
                 const SizedBox(height: 36),
               ],
             ),
@@ -1190,9 +1886,7 @@ class FicheExercice extends StatelessWidget {
           children: [
             Text(n,
                 style: const TextStyle(
-                    color: C.volt,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800)),
+                    color: C.volt, fontSize: 15, fontWeight: FontWeight.w800)),
             const SizedBox(width: 16),
             Expanded(
               child: Text(texte,
@@ -1343,7 +2037,8 @@ class _SeanceLiveState extends State<SeanceLive> {
 
   Widget _barrePresets() {
     Widget bouton(String label, VoidCallback onTap, {bool accent = false}) =>
-        Expanded(child: Padding(
+        Expanded(
+            child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 3),
           child: OutlinedButton(
             style: OutlinedButton.styleFrom(
@@ -1353,15 +2048,16 @@ class _SeanceLiveState extends State<SeanceLive> {
                 padding: const EdgeInsets.symmetric(vertical: 12)),
             onPressed: onTap,
             child: Text(label,
-                style: const TextStyle(
-                    fontWeight: FontWeight.w800, fontSize: 13)),
+                style:
+                    const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
           ),
         ));
     return Padding(
       padding: const EdgeInsets.fromLTRB(17, 10, 17, 10),
       child: Row(children: [
         bouton(fmtDuree(ReglagesRepos.defaut),
-            () => _lancerRepos(ReglagesRepos.defaut), accent: true),
+            () => _lancerRepos(ReglagesRepos.defaut),
+            accent: true),
         for (final preset in ReglagesRepos.presets)
           bouton(fmtDuree(preset), () => _lancerRepos(preset)),
         bouton('Perso', () async {
@@ -1389,10 +2085,8 @@ class _SeanceLiveState extends State<SeanceLive> {
                         fontWeight: FontWeight.w800)),
               ),
               IconButton(
-                icon: Icon(
-                    ex.favori ? Icons.star : Icons.star_border,
-                    color: ex.favori ? C.volt : C.grisFonce,
-                    size: 20),
+                icon: Icon(ex.favori ? Icons.star : Icons.star_border,
+                    color: ex.favori ? C.volt : C.grisFonce, size: 20),
                 onPressed: () => setState(() => ex.favori = !ex.favori),
               ),
             ],
@@ -1457,11 +2151,10 @@ class _SeanceLiveState extends State<SeanceLive> {
             width: 86,
             child: Row(
               children: [
-                _pas(Icons.remove, () =>
-                    setState(() => s.poids = math.max(0, s.poids - 2.5))),
+                _pas(Icons.remove,
+                    () => setState(() => s.poids = math.max(0, s.poids - 2.5))),
                 Expanded(
-                  child: Text(
-                      s.poids.toStringAsFixed(s.poids % 1 == 0 ? 0 : 1),
+                  child: Text(s.poids.toStringAsFixed(s.poids % 1 == 0 ? 0 : 1),
                       textAlign: TextAlign.center,
                       style: const TextStyle(
                           color: C.blanc,
@@ -1488,15 +2181,17 @@ class _SeanceLiveState extends State<SeanceLive> {
             child: GestureDetector(
               onTap: () {
                 setState(() => s.faite = !s.faite);
-                if (s.faite && !s.echauffement) _lancerRepos(ReglagesRepos.defaut);
+                if (s.faite && !s.echauffement) {
+                  _lancerRepos(ReglagesRepos.defaut);
+                }
               },
               child: Container(
                 width: 34,
                 height: 34,
                 decoration: BoxDecoration(
                   color: s.faite ? C.volt : Colors.transparent,
-                  border: Border.all(
-                      color: s.faite ? C.volt : C.ligne, width: 1.5),
+                  border:
+                      Border.all(color: s.faite ? C.volt : C.ligne, width: 1.5),
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Icon(Icons.check,
@@ -1517,15 +2212,32 @@ class _SeanceLiveState extends State<SeanceLive> {
 
 // ---------- Calendrier ----------
 class Calendrier extends StatelessWidget {
-  const Calendrier({super.key, required this.seances, required this.onNouvelle});
+  const Calendrier(
+      {super.key,
+      required this.seances,
+      required this.onNouvelle,
+      required this.onLancerSuggestion,
+      required this.onAjouterSuggestion});
   final List<Seance> seances;
   final VoidCallback onNouvelle;
+  final void Function(SuggestionSeance) onLancerSuggestion;
+  final void Function(SuggestionSeance) onAjouterSuggestion;
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     const mois = [
-      'JANVIER', 'FÉVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN',
-      'JUILLET', 'AOÛT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE'
+      'JANVIER',
+      'FÉVRIER',
+      'MARS',
+      'AVRIL',
+      'MAI',
+      'JUIN',
+      'JUILLET',
+      'AOÛT',
+      'SEPTEMBRE',
+      'OCTOBRE',
+      'NOVEMBRE',
+      'DÉCEMBRE'
     ];
     final premier = DateTime(now.year, now.month, 1);
     final jours = DateTime(now.year, now.month + 1, 0).day;
@@ -1544,7 +2256,8 @@ class Calendrier extends StatelessWidget {
                 fontWeight: FontWeight.w900,
                 letterSpacing: -.5)),
         const SizedBox(height: 4),
-        Text('${mois[now.month - 1]} ${now.year} · ${joursSeance.length} séances',
+        Text(
+            '${mois[now.month - 1]} ${now.year} · ${joursSeance.length} séances',
             style: const TextStyle(color: C.gris, fontSize: 13)),
         const SizedBox(height: 18),
         SizedBox(
@@ -1564,13 +2277,36 @@ class Calendrier extends StatelessWidget {
             ),
           ),
         ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: OutlinedButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => SuggestionsPage(
+                      onLancer: onLancerSuggestion,
+                      onAjouter: onAjouterSuggestion)),
+            ),
+            icon: const Icon(Icons.bolt, size: 20),
+            label: const Text('SUGGESTIONS DE SÉANCES'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: C.blanc,
+              side: const BorderSide(color: C.ligne, width: 1.2),
+              shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(4))),
+              textStyle:
+                  const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
+            ),
+          ),
+        ),
         const SizedBox(height: 26),
         Row(
           children: [
             for (final j in ['L', 'M', 'M', 'J', 'V', 'S', 'D'])
               Expanded(
-                  child: Text(j,
-                      textAlign: TextAlign.center, style: _label)),
+                  child: Text(j, textAlign: TextAlign.center, style: _label)),
           ],
         ),
         const SizedBox(height: 12),
@@ -1588,8 +2324,8 @@ class Calendrier extends StatelessWidget {
             return Container(
               decoration: BoxDecoration(
                 color: actif ? C.volt : Colors.transparent,
-                border: Border.all(
-                    color: aujourdhui && !actif ? C.blanc : C.ligne),
+                border:
+                    Border.all(color: aujourdhui && !actif ? C.blanc : C.ligne),
                 borderRadius: BorderRadius.circular(4),
               ),
               alignment: Alignment.center,
@@ -1597,8 +2333,7 @@ class Calendrier extends StatelessWidget {
                   style: TextStyle(
                       color: actif ? C.noir : C.blanc,
                       fontSize: 15,
-                      fontWeight:
-                          actif ? FontWeight.w800 : FontWeight.w500)),
+                      fontWeight: actif ? FontWeight.w800 : FontWeight.w500)),
             );
           },
         ),
@@ -1614,8 +2349,7 @@ class Calendrier extends StatelessWidget {
                     style: const TextStyle(
                         color: C.blanc, fontWeight: FontWeight.w800)),
               ),
-              Text(
-                  '${s.date.day}/${s.date.month} · ${s.exercices.length} ex.',
+              Text('${s.date.day}/${s.date.month} · ${s.exercices.length} ex.',
                   style: const TextStyle(color: C.gris, fontSize: 13)),
             ]),
           ),
@@ -1653,8 +2387,7 @@ class Stats extends StatelessWidget {
           children: [
             _chiffre('${seances.length}', 'SÉANCES'),
             _chiffre('$minutes', 'MINUTES'),
-            _chiffre(
-                '${seances.fold(0, (a, s) => a + s.exercices.length)}',
+            _chiffre('${seances.fold(0, (a, s) => a + s.exercices.length)}',
                 'EXERCICES'),
           ],
         ),
@@ -1721,18 +2454,20 @@ class Parametres extends StatefulWidget {
 }
 
 class _ParametresState extends State<Parametres> {
-  Widget _ligne(String titre, String sousTitre, int valeur,
-      ValueChanged<int> onChange) {
+  Widget _ligne(
+      String titre, String sousTitre, int valeur, ValueChanged<int> onChange) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
       title: Text(titre,
           style: const TextStyle(
               color: C.blanc, fontSize: 16, fontWeight: FontWeight.w700)),
-      subtitle: Text(sousTitre,
-          style: const TextStyle(color: C.gris, fontSize: 13)),
+      subtitle:
+          Text(sousTitre, style: const TextStyle(color: C.gris, fontSize: 13)),
       trailing: Text(fmtDuree(valeur),
           style: const TextStyle(
-              color: C.volt, fontSize: 22, fontWeight: FontWeight.w900,
+              color: C.volt,
+              fontSize: 22,
+              fontWeight: FontWeight.w900,
               fontFeatures: [FontFeature.tabularFigures()])),
       onTap: () async {
         final sec = await choisirDuree(context, valeur, titre);
@@ -1760,14 +2495,15 @@ class _ParametresState extends State<Parametres> {
             padding: EdgeInsets.symmetric(horizontal: 20),
             child: Text('TIMER DE REPOS', style: _label)),
         const SizedBox(height: 8),
-        _ligne('Temps par défaut',
+        _ligne(
+            'Temps par défaut',
             'Lancé quand tu termines une série (1:30 d\'origine)',
-            ReglagesRepos.defaut, (v) => ReglagesRepos.defaut = v),
+            ReglagesRepos.defaut,
+            (v) => ReglagesRepos.defaut = v),
         const Divider(),
         for (var i = 0; i < ReglagesRepos.presets.length; i++)
           _ligne('Preset ${i + 1}', 'Bouton rapide pendant la séance',
-              ReglagesRepos.presets[i],
-              (v) => ReglagesRepos.presets[i] = v),
+              ReglagesRepos.presets[i], (v) => ReglagesRepos.presets[i] = v),
         const Padding(
           padding: EdgeInsets.fromLTRB(20, 18, 20, 0),
           child: Text(
