@@ -22,3 +22,15 @@ subprojects {
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
+
+// CI: remonter la cause d'échec en annotation GitHub (logs non publics)
+gradle.buildFinished {
+    val e = failure
+    if (e != null) {
+        var cause: Throwable? = e
+        while (cause != null) {
+            println("::error::BUILDFAIL " + (cause.message ?: cause.toString()).replace("\n", " | "))
+            cause = cause.cause
+        }
+    }
+}
