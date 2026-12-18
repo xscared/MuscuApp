@@ -457,4 +457,32 @@ void main() {
     // Aucune animation en cours : un seul pump suffit, rien à settle.
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
+
+  testWidgets('bulle timer: defile, sans soulignement, panneau vivant',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(() async => TimerRepos.arreter());
+    await tester.pumpWidget(const MuscuApp());
+    await tester.pumpAndSettle();
+    await TimerRepos.lancer(90);
+    await tester.pump();
+    expect(find.text('1:30'), findsWidgets);
+    final texte = tester.widget<Text>(find.text('1:30').last);
+    expect(texte.style?.decoration, TextDecoration.none);
+    TimerRepos.fin.value =
+        DateTime.now().add(const Duration(seconds: 88));
+    TimerRepos.tick.value++;
+    await tester.pump();
+    expect(find.text('1:28'), findsWidgets);
+    await tester.tap(find.text('1:28').last);
+    await tester.pumpAndSettle();
+    expect(find.text('REPOS'), findsOneWidget);
+    TimerRepos.fin.value =
+        DateTime.now().add(const Duration(seconds: 86));
+    TimerRepos.tick.value++;
+    await tester.pump();
+    expect(find.text('1:26'), findsWidgets);
+    await TimerRepos.arreter();
+    await tester.pump();
+  });
 }

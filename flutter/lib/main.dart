@@ -218,6 +218,10 @@ class ReglagesRepos {
 class TimerRepos {
   static final fin = ValueNotifier<DateTime?>(null);
   static final enPause = ValueNotifier<bool>(false);
+
+  /// Battement 4x/s : force bulle et panneau a redessiner le temps
+  /// restant (reassigner fin a elle-meme ne notifie personne).
+  static final tick = ValueNotifier<int>(0);
   static int _restantPause = 0;
   static int total = 90;
   static Timer? _tick;
@@ -227,7 +231,8 @@ class TimerRepos {
       ? _restantPause
       : fin.value == null
           ? 0
-          : math.max(0, fin.value!.difference(DateTime.now()).inSeconds);
+          : math.max(0,
+              (fin.value!.difference(DateTime.now()).inMilliseconds + 999) ~/ 1000);
   static bool get actif => fin.value != null || enPause.value;
   static Future<void> _initNotifs() async {
     if (_init) return;
@@ -250,7 +255,7 @@ class TimerRepos {
     fin.value = DateTime.now().add(Duration(seconds: secondes));
     _tick?.cancel();
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) async {
-      fin.value = fin.value;
+      tick.value++;
       if (restant == 0 && fin.value != null) {
         _tick?.cancel();
         fin.value = null;
@@ -334,11 +339,13 @@ class BulleRepos extends StatelessWidget {
       context: ctx,
       sheetAnimationStyle: styleFeuille,
       backgroundColor: C.surface,
-      builder: (context) => ValueListenableBuilder<DateTime?>(
-        valueListenable: TimerRepos.fin,
-        builder: (context, fin, _) => ValueListenableBuilder<bool>(
-          valueListenable: TimerRepos.enPause,
-          builder: (context, pause, _) => Padding(
+      builder: (context) => ValueListenableBuilder<int>(
+        valueListenable: TimerRepos.tick,
+        builder: (context, _, __) => ValueListenableBuilder<DateTime?>(
+          valueListenable: TimerRepos.fin,
+          builder: (context, fin, _) => ValueListenableBuilder<bool>(
+            valueListenable: TimerRepos.enPause,
+            builder: (context, pause, _) => Padding(
             padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Text(tr('REPOS'), style: _label),
@@ -378,6 +385,7 @@ class BulleRepos extends StatelessWidget {
                 )),
               ]),
             ]),
+            ),
           ),
         ),
       ),
@@ -386,11 +394,13 @@ class BulleRepos extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<DateTime?>(
-      valueListenable: TimerRepos.fin,
-      builder: (context, fin, _) => ValueListenableBuilder<bool>(
-        valueListenable: TimerRepos.enPause,
-        builder: (context, pause, _) => Stack(children: [
+    return ValueListenableBuilder<int>(
+      valueListenable: TimerRepos.tick,
+      builder: (context, _, __) => ValueListenableBuilder<DateTime?>(
+        valueListenable: TimerRepos.fin,
+        builder: (context, fin, _) => ValueListenableBuilder<bool>(
+          valueListenable: TimerRepos.enPause,
+          builder: (context, pause, _) => Stack(children: [
           child,
           if (TimerRepos.actif && TimerRepos.restant > 0)
             Positioned(
@@ -435,6 +445,7 @@ class BulleRepos extends StatelessWidget {
                                 color: C.blanc,
                                 fontSize: 18,
                                 fontWeight: FontWeight.w900,
+                                decoration: TextDecoration.none,
                                 fontFeatures: [FontFeature.tabularFigures()])),
                       ),
                     ]),
@@ -442,7 +453,8 @@ class BulleRepos extends StatelessWidget {
                 ),
               ),
             ),
-        ]),
+          ]),
+        ),
       ),
     );
   }
@@ -2947,7 +2959,8 @@ class _SeanceLiveState extends State<SeanceLive> {
             child: GestureDetector(
               onTap: () {
                 setState(() => s.faite = !s.faite);
-                if (s.faite && !s.echauffement) {
+                // Echauffement compris : cocher lance le repos en bulle.
+                if (s.faite) {
                   _lancerRepos(ReglagesRepos.defaut);
                 }
               },
