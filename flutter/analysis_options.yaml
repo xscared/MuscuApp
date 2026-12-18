@@ -3,4 +3,8 @@ analyzer:
     - build/**
     - android/**
     - web/**
+  errors:
+    # material.dart déprécié au profit de material_ui (Flutter 3.47+) :
+    # migration pas encore faite, ne pas bloquer la CI sur cette info.
+    deprecated_member_use: ignore
 include: package:flutter_lints/flutter.yaml
