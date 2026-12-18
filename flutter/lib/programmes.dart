@@ -541,12 +541,12 @@ class _ProgrammesPageState extends State<ProgrammesPage> {
               style: TextStyle(
                   color: C.blanc, fontSize: 24, fontWeight: FontWeight.w900)),
         ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 6, 20, 0),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
           child: Text(
-              'Salle ou maison, 30 min à 1 h 30, PPL, split, upper/lower, '
-              'full body… Filtre, ouvre un pack, lance une séance ou '
-              'adopte la semaine complète.',
+              tr('Salle ou maison, 30 min à 1 h 30, PPL, split, upper/lower, '
+                  'full body… Filtre, ouvre un pack, lance une séance ou '
+                  'adopte la semaine complète.'),
               style: TextStyle(color: C.gris, fontSize: 14, height: 1.45)),
         ),
         _chips<String>(
@@ -603,15 +603,16 @@ class _ProgrammesPageState extends State<ProgrammesPage> {
             (v) => niveau = v),
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 10),
-          child: Text('${liste.length} PROGRAMME${liste.length > 1 ? 'S' : ''}',
+          child: Text(
+              tr('${liste.length} PROGRAMME${liste.length > 1 ? 'S' : ''}'),
               style: _label),
         ),
         if (liste.isEmpty)
-          const Padding(
-            padding: EdgeInsets.fromLTRB(20, 8, 20, 32),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
             child: Text(
-                'Aucun programme avec ces filtres. '
-                'Touche TOUT pour réinitialiser.',
+                tr('Aucun programme avec ces filtres. '
+                    'Touche TOUT pour réinitialiser.'),
                 style: TextStyle(color: C.gris, fontSize: 14, height: 1.45)),
           ),
         for (final pack in liste)
@@ -665,16 +666,17 @@ class _CartePack extends StatelessWidget {
                       fontWeight: FontWeight.w900)),
               const SizedBox(height: 4),
               Text(
-                  '${pack.lieu.toUpperCase()} · ${pack.jours} J/SEM · '
+                  '${tr(pack.lieu).toUpperCase()} · ${pack.jours} ${tr('J/SEM')} · '
                   '${pack.dureeMin >= 60 ? '${pack.dureeMin ~/ 60} H${pack.dureeMin % 60 == 0 ? '' : ' ${pack.dureeMin % 60}'}' : '${pack.dureeMin} MIN'} · '
-                  '${pack.type.toUpperCase()}',
+                  '${tr(pack.type).toUpperCase()}',
                   style: const TextStyle(
                       color: C.volt,
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
                       letterSpacing: .8)),
               const SizedBox(height: 5),
-              Text(tr('${pack.description} Niveau : ${pack.niveau}.'),
+              Text(
+                  '${tr(pack.description)} ${tr('Niveau :')} ${tr(pack.niveau)}.',
                   style: const TextStyle(
                       color: C.gris, fontSize: 13, height: 1.4)),
             ]),
@@ -721,9 +723,9 @@ class DetailPack extends StatelessWidget {
               height: 210, width: double.infinity, fit: BoxFit.cover),
           const SizedBox(height: 16),
           Text(
-              '${pack.lieu.toUpperCase()} · ${pack.jours} JOURS/SEM · '
-              '${pack.dureeMin} MIN/SÉANCE · ${pack.type.toUpperCase()} · '
-              '${pack.niveau.toUpperCase()}',
+              '${tr(pack.lieu).toUpperCase()} · ${pack.jours} ${tr('JOURS/SEM')} · '
+              '${pack.dureeMin} ${tr('MIN/SÉANCE')} · ${tr(pack.type).toUpperCase()} · '
+              '${tr(pack.niveau).toUpperCase()}',
               style: const TextStyle(
                   color: C.volt,
                   fontSize: 12,
@@ -751,10 +753,10 @@ class DetailPack extends StatelessWidget {
             ),
           ),
           Padding(
-            padding: EdgeInsets.only(top: 8),
+            padding: const EdgeInsets.only(top: 8),
             child: Text(
-                'Confirmation demandée. Ton programme perso Haut / Bas '
-                'est conservé, le pack s’ajoute aux jours indiqués.',
+                tr('Confirmation demandée. Ton programme perso Haut / Bas '
+                    'est conservé, le pack s’ajoute aux jours indiqués.'),
                 style: TextStyle(color: C.gris, fontSize: 12, height: 1.4)),
           ),
           const SizedBox(height: 24),
@@ -799,8 +801,8 @@ class DetailPack extends StatelessWidget {
                                         fontSize: 17,
                                         fontWeight: FontWeight.w900)),
                                 Text(
-                                    '${sp.seance.dureeMin} min · repos '
-                                    '${sp.seance.reposSec} s entre séries',
+                                    tr('${sp.seance.dureeMin} min · repos '
+                                        '${sp.seance.reposSec} s entre séries'),
                                     style: const TextStyle(
                                         color: C.volt,
                                         fontSize: 12,
