@@ -233,7 +233,7 @@ class TimerRepos {
     if (_init) return;
     _init = true;
     try {
-      await _notifs.initialize(const InitializationSettings(
+      await _notifs.initialize(settings: const InitializationSettings(
           android: AndroidInitializationSettings('@mipmap/ic_launcher')));
       await _notifs
           .resolvePlatformSpecificImplementation<
@@ -257,10 +257,10 @@ class TimerRepos {
         HapticFeedback.vibrate();
         try {
           await _notifs.show(
-              2,
-              tr('Repos terminé'),
-              tr('À toi de jouer.'),
-              NotificationDetails(
+              id: 2,
+              title: tr('Repos terminé'),
+              body: tr('À toi de jouer.'),
+              notificationDetails: NotificationDetails(
                   android: AndroidNotificationDetails(
                       'repos_fin', tr('Fin de repos'),
                       importance: Importance.max,
@@ -272,10 +272,10 @@ class TimerRepos {
     await _initNotifs();
     try {
       await _notifs.show(
-          1,
-          tr('Repos en cours'),
-          tr('Fin dans ${fmtDuree(secondes)}'),
-          NotificationDetails(
+          id: 1,
+          title: tr('Repos en cours'),
+          body: tr('Fin dans ${fmtDuree(secondes)}'),
+          notificationDetails: NotificationDetails(
               android: AndroidNotificationDetails('repos', tr('Timer de repos'),
                   importance: Importance.low,
                   priority: Priority.low,
@@ -293,7 +293,7 @@ class TimerRepos {
     enPause.value = false;
     fin.value = null;
     try {
-      await _notifs.cancel(1);
+      await _notifs.cancel(id: 1);
     } catch (_) {}
   }
 
@@ -304,7 +304,7 @@ class TimerRepos {
     enPause.value = true;
     fin.value = null;
     try {
-      await _notifs.cancel(1);
+      await _notifs.cancel(id: 1);
     } catch (_) {}
   }
 
@@ -3336,19 +3336,14 @@ class _ParametresState extends State<Parametres> {
   }
 
   Future<void> _importer() async {
-    final choix = await FilePicker.platform.pickFiles(
+    final fichier = await FilePicker.pickFile(
       type: FileType.custom,
       allowedExtensions: ['json'],
-      withData: true,
     );
-    final fichier = choix?.files.singleOrNull;
     if (fichier == null || !mounted) return;
     ResultatImport resultat;
     try {
-      final octets = fichier.bytes;
-      if (octets == null) {
-        throw const FormatException('Fichier illisible sur cet appareil.');
-      }
+      final octets = await fichier.xFile.readAsBytes();
       resultat = analyserSauvegarde(utf8.decode(octets));
     } on FormatException catch (e) {
       if (!mounted) return;
