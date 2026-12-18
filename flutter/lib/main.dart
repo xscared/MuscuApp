@@ -4,45 +4,60 @@ import 'package:flutter/material.dart';
 
 void main() => runApp(const MuscuApp());
 
-/// Nouveau thème : fond clair crème, indigo profond + menthe.
-/// (Remplace l'ancien thème noir/orange de la version Kotlin.)
-abstract final class Palette {
-  static const fond = Color(0xFFF5F6FA);
-  static const carte = Colors.white;
-  static const encre = Color(0xFF171A2E);
-  static const gris = Color(0xFF6B7086);
-  static const indigo = Color(0xFF4F46E5);
-  static const violet = Color(0xFF7C3AED);
-  static const menthe = Color(0xFF0DBD8B);
-  static const corail = Color(0xFFFF6B6B);
-  static const soleil = Color(0xFFFFB020);
+/// Design system MuscuApp — éditorial sportif.
+/// Références (principes, aucun asset copié) : Nike Training Club
+/// (photo plein cadre, typo massive), Apple Fitness+ (noir vrai,
+/// un seul accent), Hevy/Strong (séance = instrument, tableau de
+/// séries, chiffres tabulaires), Strava (progression visible).
+/// Noir / blanc + volt. Pas de dégradé, pas d'illustration dessinée :
+/// photos studio générées type catalogue fitness premium.
+abstract final class C {
+  static const noir = Color(0xFF0A0A0A);
+  static const surface = Color(0xFF161616);
+  static const ligne = Color(0xFF262626);
+  static const blanc = Color(0xFFFFFFFF);
+  static const gris = Color(0xFF9B9B9B);
+  static const grisFonce = Color(0xFF5C5C5C);
+  static const volt = Color(0xFFD4FF3F);
 }
+
+const _label = TextStyle(
+  color: C.gris,
+  fontSize: 11,
+  fontWeight: FontWeight.w700,
+  letterSpacing: 1.6,
+);
 
 class MuscuApp extends StatelessWidget {
   const MuscuApp({super.key});
   @override
   Widget build(BuildContext context) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: Palette.indigo,
-      brightness: Brightness.light,
-    ).copyWith(surface: Palette.fond, primary: Palette.indigo);
     return MaterialApp(
       title: 'MuscuApp',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorScheme: scheme,
-        scaffoldBackgroundColor: Palette.fond,
-        cardTheme: CardThemeData(
-          color: Palette.carte,
-          elevation: 0,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: const BorderSide(color: Color(0xFFE7E9F2)),
-          ),
+        brightness: Brightness.dark,
+        scaffoldBackgroundColor: C.noir,
+        colorScheme: const ColorScheme.dark(
+          primary: C.volt,
+          onPrimary: C.noir,
+          surface: C.noir,
+          onSurface: C.blanc,
         ),
-        chipTheme: ChipThemeData(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: C.noir,
+          foregroundColor: C.blanc,
+          elevation: 0,
+          scrolledUnderElevation: 0,
+        ),
+        dividerTheme: const DividerThemeData(color: C.ligne, thickness: 1),
+        navigationBarTheme: const NavigationBarThemeData(
+          backgroundColor: C.noir,
+          indicatorColor: Colors.transparent,
+          labelTextStyle: WidgetStatePropertyAll(
+            TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+          ),
         ),
       ),
       home: const Coquille(),
@@ -50,34 +65,38 @@ class MuscuApp extends StatelessWidget {
   }
 }
 
-// ---------- Modèles (repris des entités Room de la version Kotlin) ----------
-enum TypeMachine { banc, barre, halteres, poulie, presse, poidsCorps }
-
+// ---------- Modèles (entités Room de la version Kotlin) ----------
 class ExerciceDef {
-  const ExerciceDef(this.nom, this.categorie, this.machine, this.muscles,
+  const ExerciceDef(this.nom, this.categorie, this.muscles, this.photo,
       {this.videoUrl});
   final String nom, categorie, muscles;
-  final TypeMachine machine;
 
-  /// Emplacement prévu pour la vidéo de démonstration (à brancher).
+  /// Photo studio générée style catalogue premium (assets/exercices/).
+  final String photo;
   final String? videoUrl;
 }
 
+const _p = 'assets/exercices';
 const catalogue = <ExerciceDef>[
-  ExerciceDef('Développé couché', 'Pectoraux', TypeMachine.banc, 'Pecs · Triceps · Épaules avant'),
-  ExerciceDef('Pompes', 'Pectoraux', TypeMachine.poidsCorps, 'Pecs · Triceps'),
-  ExerciceDef('Rowing barre', 'Dos', TypeMachine.barre, 'Dorsaux · Biceps'),
-  ExerciceDef('Soulevé de terre', 'Dos', TypeMachine.barre, 'Chaîne postérieure'),
-  ExerciceDef('Tirage poulie haute', 'Dos', TypeMachine.poulie, 'Grand dorsal'),
-  ExerciceDef('Squat à la barre', 'Jambes', TypeMachine.barre, 'Quadriceps · Fessiers'),
-  ExerciceDef('Presse à cuisses', 'Jambes', TypeMachine.presse, 'Quadriceps'),
-  ExerciceDef('Fentes', 'Jambes', TypeMachine.halteres, 'Quadriceps · Fessiers'),
-  ExerciceDef('Développé militaire', 'Épaules', TypeMachine.barre, 'Deltoïdes'),
-  ExerciceDef('Élévations latérales', 'Épaules', TypeMachine.halteres, 'Deltoïdes moyens'),
-  ExerciceDef('Curls haltères', 'Bras', TypeMachine.halteres, 'Biceps'),
-  ExerciceDef('Extension triceps', 'Bras', TypeMachine.poulie, 'Triceps'),
-  ExerciceDef('Crunchs', 'Abdos', TypeMachine.poidsCorps, 'Grand droit'),
-  ExerciceDef('Planche', 'Abdos', TypeMachine.poidsCorps, 'Gainage'),
+  ExerciceDef('Développé couché', 'Pectoraux', 'Pecs · Triceps · Épaules avant',
+      '$_p/bench-press.jpg',
+      videoUrl: 'assets/videos/bench-press.mp4'),
+  ExerciceDef('Pompes', 'Pectoraux', 'Pecs · Triceps', 'assets/photos/planche-abdos.jpg'),
+  ExerciceDef('Rowing barre', 'Dos', 'Dorsaux · Biceps', '$_p/deadlift.jpg'),
+  ExerciceDef('Soulevé de terre', 'Dos', 'Chaîne postérieure',
+      '$_p/deadlift.jpg'),
+  ExerciceDef('Tirage poulie haute', 'Dos', 'Grand dorsal', '$_p/lat-pulldown.jpg'),
+  ExerciceDef('Squat à la barre', 'Jambes', 'Quadriceps · Fessiers', '$_p/barbell-squat.jpg'),
+  ExerciceDef('Presse à cuisses', 'Jambes', 'Quadriceps', '$_p/leg-press.jpg'),
+  ExerciceDef('Fentes', 'Jambes', 'Quadriceps · Fessiers', '$_p/barbell-squat.jpg'),
+  ExerciceDef('Développé militaire', 'Épaules', 'Deltoïdes',
+      '$_p/overhead-press.jpg'),
+  ExerciceDef('Élévations latérales', 'Épaules', 'Deltoïdes moyens',
+      '$_p/dumbbell-curl.jpg'),
+  ExerciceDef('Curls haltères', 'Bras', 'Biceps', '$_p/dumbbell-curl.jpg'),
+  ExerciceDef('Extension triceps', 'Bras', 'Triceps', '$_p/lat-pulldown.jpg'),
+  ExerciceDef('Crunchs', 'Abdos', 'Grand droit', 'assets/photos/planche-abdos.jpg'),
+  ExerciceDef('Planche', 'Abdos', 'Gainage', 'assets/photos/planche-abdos.jpg'),
 ];
 
 class Serie {
@@ -88,17 +107,19 @@ class Serie {
 }
 
 class ExerciceSeance {
-  ExerciceSeance(this.def) : series = [Serie(echauffement: true), Serie(), Serie(), Serie()];
+  ExerciceSeance(this.def)
+      : series = [Serie(echauffement: true), Serie(), Serie(), Serie()];
   final ExerciceDef def;
   final List<Serie> series;
   bool favori = false;
 }
 
 class Seance {
-  Seance(this.titre, this.date, this.exercices);
+  Seance(this.titre, this.date, this.exercices, {this.dureeMin = 55});
   final String titre;
   final DateTime date;
   final List<ExerciceSeance> exercices;
+  final int dureeMin;
   double get volume => exercices.fold(
       0,
       (s, e) =>
@@ -108,7 +129,7 @@ class Seance {
               .fold(0.0, (a, x) => a + x.reps * x.poids));
 }
 
-// ---------- Coquille + navigation ----------
+// ---------- Coquille ----------
 class Coquille extends StatefulWidget {
   const Coquille({super.key});
   @override
@@ -122,16 +143,16 @@ class _CoquilleState extends State<Coquille> {
       ExerciceSeance(catalogue[0]),
       ExerciceSeance(catalogue[8]),
       ExerciceSeance(catalogue[11]),
-    ]),
+    ], dureeMin: 58),
     Seance('Pull Day', DateTime.now().subtract(const Duration(days: 4)), [
       ExerciceSeance(catalogue[2]),
       ExerciceSeance(catalogue[4]),
       ExerciceSeance(catalogue[10]),
-    ]),
+    ], dureeMin: 62),
     Seance('Leg Day', DateTime.now().subtract(const Duration(days: 6)), [
       ExerciceSeance(catalogue[5]),
       ExerciceSeance(catalogue[6]),
-    ]),
+    ], dureeMin: 71),
   ];
 
   @override
@@ -143,25 +164,40 @@ class _CoquilleState extends State<Coquille> {
       Stats(seances: seances),
     ];
     return Scaffold(
-      body: SafeArea(child: pages[onglet]),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: onglet,
-        onDestinationSelected: (i) => setState(() => onglet = i),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.home_rounded), label: 'Accueil'),
-          NavigationDestination(icon: Icon(Icons.fitness_center_rounded), label: 'Exercices'),
-          NavigationDestination(icon: Icon(Icons.calendar_month_rounded), label: 'Calendrier'),
-          NavigationDestination(icon: Icon(Icons.bar_chart_rounded), label: 'Stats'),
-        ],
+      body: SafeArea(bottom: false, child: pages[onglet]),
+      bottomNavigationBar: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(top: BorderSide(color: C.ligne)),
+        ),
+        child: NavigationBar(
+          selectedIndex: onglet,
+          onDestinationSelected: (i) => setState(() => onglet = i),
+          destinations: [
+            _dest(Icons.home_outlined, Icons.home, 'Accueil', 0),
+            _dest(Icons.list_alt_outlined, Icons.list_alt, 'Exercices', 1),
+            _dest(Icons.calendar_today_outlined, Icons.calendar_today,
+                'Calendrier', 2),
+            _dest(Icons.bar_chart_outlined, Icons.bar_chart, 'Stats', 3),
+          ],
+        ),
       ),
     );
   }
 
+  NavigationDestination _dest(
+      IconData off, IconData on, String label, int i) {
+    return NavigationDestination(
+      icon: Icon(off, color: C.grisFonce),
+      selectedIcon: Icon(on, color: C.volt),
+      label: label,
+    );
+  }
+
   Future<void> _demarrer() async {
-    final seance = Seance('Séance du jour', DateTime.now(), [
+    final seance = Seance('Push Day', DateTime.now(), [
       ExerciceSeance(catalogue[0]),
-      ExerciceSeance(catalogue[2]),
-      ExerciceSeance(catalogue[5]),
+      ExerciceSeance(catalogue[8]),
+      ExerciceSeance(catalogue[11]),
     ]);
     final finie = await Navigator.push<bool>(
       context,
@@ -180,58 +216,160 @@ class Accueil extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      padding: EdgeInsets.zero,
       children: [
-        const Text('Salut Arsene', style: TextStyle(fontSize: 15, color: Palette.gris)),
-        const Text('Prêt à pousser ?', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800, color: Palette.encre)),
-        const SizedBox(height: 18),
-        Container(
-          padding: const EdgeInsets.all(22),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(26),
-            gradient: const LinearGradient(colors: [Palette.indigo, Palette.violet]),
+        // Barre supérieure sobre, façon Nike : wordmark + prénom.
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 18, 20, 14),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('MUSCU',
+                  style: TextStyle(
+                      color: C.blanc,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: 2)),
+              Text('ARSENE', style: _label),
+            ],
           ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('SUGGESTION DU JOUR', style: TextStyle(color: Colors.white70, fontSize: 12, letterSpacing: 1.4)),
-            const SizedBox(height: 6),
-            const Text('Push Day', style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
-            const Text('Pectoraux · Épaules · Triceps — environ 55 min',
-                style: TextStyle(color: Colors.white70)),
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: onDemarrer,
-              style: FilledButton.styleFrom(backgroundColor: Palette.menthe, foregroundColor: Colors.white),
-              icon: const Icon(Icons.play_arrow_rounded),
-              label: const Text('Démarrer l’entraînement'),
-            ),
-          ]),
         ),
-        const SizedBox(height: 24),
-        const Text('Mes séances', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
-        const SizedBox(height: 10),
-        for (final s in seances)
-          Card(
-            margin: const EdgeInsets.only(bottom: 12),
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-              leading: CircleAvatar(
-                backgroundColor: Palette.indigo.withValues(alpha: .12),
-                child: const Icon(Icons.fitness_center_rounded, color: Palette.indigo),
+        // Hero photo plein cadre, titre massif par-dessus.
+        Stack(
+          children: [
+            Image.asset('$_p/hero-studio.jpg',
+                height: 420, width: double.infinity, fit: BoxFit.cover),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      Colors.black.withValues(alpha: .15),
+                      Colors.black.withValues(alpha: .88),
+                    ],
+                    stops: const [.35, 1],
+                  ),
+                ),
               ),
-              title: Text(s.titre, style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text('${s.exercices.length} exercices · ${_dateFr(s.date)}'),
-              trailing: const Icon(Icons.chevron_right_rounded),
+            ),
+            Positioned(
+              left: 20,
+              right: 20,
+              bottom: 20,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('AUJOURD’HUI · PUSH', style: _label),
+                  const SizedBox(height: 8),
+                  const Text('PUSH\nDAY',
+                      style: TextStyle(
+                          color: C.blanc,
+                          fontSize: 56,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -1,
+                          height: .95)),
+                  const SizedBox(height: 10),
+                  const Text('Pectoraux · Épaules · Triceps — 55 min',
+                      style: TextStyle(color: Color(0xFFD8D8D8), fontSize: 14)),
+                  const SizedBox(height: 18),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 54,
+                    child: FilledButton(
+                      onPressed: onDemarrer,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: C.volt,
+                        foregroundColor: C.noir,
+                        shape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.all(Radius.circular(4))),
+                        textStyle: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: .4),
+                      ),
+                      child: const Text('COMMENCER LA SÉANCE'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 28, 20, 6),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text('HISTORIQUE', style: _label),
+              Text('CETTE SEMAINE : 3 SÉANCES',
+                  style: TextStyle(
+                      color: C.volt,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.6)),
+            ],
+          ),
+        ),
+        for (final s in seances) _ligneHistorique(s),
+        const SizedBox(height: 32),
+      ],
+    );
+  }
+
+  Widget _ligneHistorique(Seance s) {
+    const mois = [
+      'JANV', 'FÉVR', 'MARS', 'AVR', 'MAI', 'JUIN',
+      'JUIL', 'AOÛT', 'SEPT', 'OCT', 'NOV', 'DÉC'
+    ];
+    return Container(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: C.ligne)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 52,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('${s.date.day}',
+                    style: const TextStyle(
+                        color: C.blanc,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        height: 1)),
+                Text(mois[s.date.month - 1], style: _label),
+              ],
             ),
           ),
-      ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(s.titre.toUpperCase(),
+                    style: const TextStyle(
+                        color: C.blanc,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: .3)),
+                const SizedBox(height: 3),
+                Text(
+                    '${s.exercices.length} exercices · ${s.dureeMin} min',
+                    style: const TextStyle(color: C.gris, fontSize: 13)),
+              ],
+            ),
+          ),
+          const Icon(Icons.arrow_forward, color: C.grisFonce, size: 18),
+        ],
+      ),
     );
   }
 }
 
-String _dateFr(DateTime d) =>
-    '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
-
-// ---------- Bibliothèque d'exercices ----------
+// ---------- Bibliothèque ----------
 class Bibliotheque extends StatefulWidget {
   const Bibliotheque({super.key});
   @override
@@ -240,52 +378,97 @@ class Bibliotheque extends StatefulWidget {
 
 class _BibliothequeState extends State<Bibliotheque> {
   String filtre = 'Tous';
-  static const categories = ['Tous', 'Pectoraux', 'Dos', 'Jambes', 'Épaules', 'Bras', 'Abdos'];
+  static const categories = [
+    'Tous', 'Pectoraux', 'Dos', 'Jambes', 'Épaules', 'Bras', 'Abdos'
+  ];
 
   @override
   Widget build(BuildContext context) {
-    final liste = catalogue.where((e) => filtre == 'Tous' || e.categorie == filtre).toList();
+    final liste =
+        catalogue.where((e) => filtre == 'Tous' || e.categorie == filtre).toList();
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+      padding: EdgeInsets.zero,
       children: [
-        const Text('Exercices', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
-        const Text('Illustration de la machine + vidéo de démo sur chaque fiche.',
-            style: TextStyle(color: Palette.gris)),
-        const SizedBox(height: 14),
-        Wrap(spacing: 8, children: [
-          for (final c in categories)
-            ChoiceChip(
-              label: Text(c),
-              selected: filtre == c,
-              onSelected: (_) => setState(() => filtre = c),
-            ),
-        ]),
-        const SizedBox(height: 16),
-        for (final e in liste)
-          Card(
-            margin: const EdgeInsets.only(bottom: 12),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onTap: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => FicheExercice(def: e))),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Row(children: [
-                  IllustrationMachine(type: e.machine, taille: 76),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(e.nom, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                      Text(e.muscles, style: const TextStyle(color: Palette.gris)),
-                      const SizedBox(height: 4),
-                      Chip(label: Text(e.categorie), visualDensity: VisualDensity.compact),
-                    ]),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(20, 22, 20, 4),
+          child: Text('EXERCICES', style: TextStyle(
+              color: C.blanc, fontSize: 32, fontWeight: FontWeight.w900,
+              letterSpacing: -.5)),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Text('${catalogue.length} mouvements · photo et vidéo sur chaque fiche',
+              style: const TextStyle(color: C.gris, fontSize: 13)),
+        ),
+        // Filtres texte, soulignement volt — pas de chips bonbon.
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Row(
+            children: [
+              for (final c in categories)
+                GestureDetector(
+                  onTap: () => setState(() => filtre = c),
+                  child: Container(
+                    margin: const EdgeInsets.only(right: 22),
+                    padding: const EdgeInsets.only(bottom: 8),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: BorderSide(
+                          color: filtre == c ? C.volt : Colors.transparent,
+                          width: 2,
+                        ),
+                      ),
+                    ),
+                    child: Text(c.toUpperCase(),
+                        style: TextStyle(
+                          color: filtre == c ? C.blanc : C.grisFonce,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: .8,
+                        )),
                   ),
-                  const Icon(Icons.chevron_right_rounded, color: Palette.gris),
-                ]),
+                ),
+            ],
+          ),
+        ),
+        const Divider(height: 1),
+        for (final e in liste)
+          InkWell(
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute(builder: (_) => FicheExercice(def: e))),
+            child: Container(
+              decoration: const BoxDecoration(
+                border: Border(bottom: BorderSide(color: C.ligne)),
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+              child: Row(
+                children: [
+                  Image.asset(e.photo,
+                      width: 72, height: 72, fit: BoxFit.cover),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(e.nom,
+                            style: const TextStyle(
+                                color: C.blanc,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700)),
+                        const SizedBox(height: 3),
+                        Text('${e.categorie} · ${e.muscles}',
+                            style:
+                                const TextStyle(color: C.gris, fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                  const Icon(Icons.arrow_forward, color: C.grisFonce, size: 18),
+                ],
               ),
             ),
           ),
+        const SizedBox(height: 24),
       ],
     );
   }
@@ -297,129 +480,125 @@ class FicheExercice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(def.nom), backgroundColor: Colors.transparent),
-      body: ListView(padding: const EdgeInsets.all(20), children: [
-        Center(child: IllustrationMachine(type: def.machine, taille: 220)),
-        const SizedBox(height: 16),
-        Text(def.muscles, style: const TextStyle(color: Palette.gris, fontSize: 16)),
-        const SizedBox(height: 20),
-        // Emplacement vidéo : brancher video_player / youtube_player ici.
-        AspectRatio(
-          aspectRatio: 16 / 9,
-          child: Container(
-            decoration: BoxDecoration(
-              color: Palette.encre,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 56),
-              SizedBox(height: 8),
-              Text('Vidéo de démonstration — à brancher',
-                  style: TextStyle(color: Colors.white70)),
-            ]),
+      body: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          Stack(
+            children: [
+              Image.asset(def.photo,
+                  height: 340, width: double.infinity, fit: BoxFit.cover),
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.black.withValues(alpha: .35),
+                        Colors.transparent,
+                        Colors.black.withValues(alpha: .85),
+                      ],
+                      stops: const [0, .4, 1],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 8,
+                left: 8,
+                child: SafeArea(
+                  child: IconButton(
+                    icon: const Icon(Icons.arrow_back, color: C.blanc),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ),
+              ),
+              Positioned(
+                left: 20,
+                right: 20,
+                bottom: 18,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(def.categorie.toUpperCase(), style: _label),
+                    const SizedBox(height: 6),
+                    Text(def.nom.toUpperCase(),
+                        style: const TextStyle(
+                            color: C.blanc,
+                            fontSize: 34,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -.5,
+                            height: 1)),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ),
-        const SizedBox(height: 20),
-        const Text('Conseils', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-        const Text(
-            'Échauffe-toi avec une série légère, contrôle la phase excentrique, '
-            'et note chaque série pour suivre ta progression et tes PR.'),
-      ]),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('MUSCLES CIBLÉS', style: _label),
+                const SizedBox(height: 6),
+                Text(def.muscles,
+                    style: const TextStyle(color: C.blanc, fontSize: 16)),
+                const SizedBox(height: 28),
+                const Text('DÉMONSTRATION', style: _label),
+                const SizedBox(height: 10),
+                // Vidéo du mouvement (assets/videos/, générée style catalogue) :
+                // brancher video_player sur def.videoUrl pour la lecture.
+                AspectRatio(
+                  aspectRatio: 16 / 9,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.asset(def.photo, fit: BoxFit.cover),
+                      ColoredBox(color: Colors.black.withValues(alpha: .45)),
+                      const Center(
+                        child: Icon(Icons.play_arrow,
+                            color: C.volt, size: 56),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 28),
+                const Text('EXÉCUTION', style: _label),
+                const SizedBox(height: 12),
+                _etape('01', 'Échauffe-toi avec une série légère, sans aller à l’échec.'),
+                _etape('02', 'Contrôle la phase excentrique, 2 secondes de descente.'),
+                _etape('03', 'Note chaque série : c’est ce qui fait progresser tes charges.'),
+                const SizedBox(height: 36),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
-}
 
-// ---------- Illustration vectorielle des machines ----------
-class IllustrationMachine extends StatelessWidget {
-  const IllustrationMachine({super.key, required this.type, this.taille = 90});
-  final TypeMachine type;
-  final double taille;
-  @override
-  Widget build(BuildContext context) => Container(
-        width: taille,
-        height: taille,
-        decoration: BoxDecoration(
-          color: Palette.indigo.withValues(alpha: .08),
-          borderRadius: BorderRadius.circular(18),
+  Widget _etape(String n, String texte) => Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(n,
+                style: const TextStyle(
+                    color: C.volt,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800)),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Text(texte,
+                  style: const TextStyle(
+                      color: Color(0xFFD8D8D8), fontSize: 15, height: 1.45)),
+            ),
+          ],
         ),
-        child: CustomPaint(painter: _PeintreMachine(type)),
       );
 }
 
-class _PeintreMachine extends CustomPainter {
-  _PeintreMachine(this.type);
-  final TypeMachine type;
-
-  @override
-  void paint(Canvas c, Size s) {
-    final trait = Paint()
-      ..color = Palette.indigo
-      ..strokeWidth = s.width * .045
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    final accent = Paint()..color = Palette.menthe;
-    final plein = Paint()..color = Palette.violet;
-    double x(double f) => s.width * f;
-    double y(double f) => s.height * f;
-    // sol
-    c.drawLine(Offset(x(.12), y(.86)), Offset(x(.88), y(.86)), trait);
-    switch (type) {
-      case TypeMachine.banc:
-        c.drawLine(Offset(x(.22), y(.62)), Offset(x(.78), y(.62)), trait); // banc
-        c.drawLine(Offset(x(.30), y(.62)), Offset(x(.30), y(.86)), trait);
-        c.drawLine(Offset(x(.70), y(.62)), Offset(x(.70), y(.86)), trait);
-        c.drawLine(Offset(x(.18), y(.34)), Offset(x(.82), y(.34)), trait); // barre
-        c.drawCircle(Offset(x(.22), y(.34)), x(.09), plein);
-        c.drawCircle(Offset(x(.78), y(.34)), x(.09), plein);
-        c.drawCircle(Offset(x(.50), y(.50)), x(.07), accent); // tête
-      case TypeMachine.barre:
-        c.drawLine(Offset(x(.14), y(.55)), Offset(x(.86), y(.55)), trait);
-        for (final f in [.20, .80]) {
-          c.drawCircle(Offset(x(f), y(.55)), x(.16), plein);
-          c.drawCircle(Offset(x(f), y(.55)), x(.06), accent);
-        }
-      case TypeMachine.halteres:
-        for (final f in [.32, .68]) {
-          c.drawLine(Offset(x(f - .10), y(.50)), Offset(x(f + .10), y(.50)), trait);
-          c.drawRRect(
-              RRect.fromRectAndRadius(
-                  Rect.fromCenter(center: Offset(x(f - .12), y(.50)), width: x(.09), height: y(.34)),
-                  const Radius.circular(6)),
-              plein);
-          c.drawRRect(
-              RRect.fromRectAndRadius(
-                  Rect.fromCenter(center: Offset(x(f + .12), y(.50)), width: x(.09), height: y(.34)),
-                  const Radius.circular(6)),
-              plein);
-        }
-      case TypeMachine.poulie:
-        c.drawLine(Offset(x(.30), y(.14)), Offset(x(.30), y(.86)), trait); // montant
-        c.drawLine(Offset(x(.30), y(.14)), Offset(x(.72), y(.14)), trait);
-        c.drawCircle(Offset(x(.72), y(.20)), x(.07), plein); // poulie
-        c.drawLine(Offset(x(.72), y(.27)), Offset(x(.72), y(.58)), trait); // câble
-        c.drawLine(Offset(x(.58), y(.58)), Offset(x(.86), y(.58)), trait); // barre de tirage
-        c.drawRect(Rect.fromLTWH(x(.18), y(.66), x(.24), y(.20)), accent); // pile de poids
-      case TypeMachine.presse:
-        c.drawLine(Offset(x(.20), y(.86)), Offset(x(.55), y(.38)), trait);
-        c.drawLine(Offset(x(.55), y(.38)), Offset(x(.82), y(.38)), trait);
-        c.drawRRect(
-            RRect.fromRectAndRadius(
-                Rect.fromLTWH(x(.62), y(.20), x(.10), y(.36)), const Radius.circular(6)),
-            plein); // plateau
-        c.drawCircle(Offset(x(.34), y(.66)), x(.08), accent);
-      case TypeMachine.poidsCorps:
-        c.drawCircle(Offset(x(.36), y(.34)), x(.09), accent); // tête
-        c.drawLine(Offset(x(.40), y(.42)), Offset(x(.66), y(.62)), trait); // tronc
-        c.drawLine(Offset(x(.44), y(.48)), Offset(x(.34), y(.82)), trait); // bras
-        c.drawLine(Offset(x(.66), y(.62)), Offset(x(.86), y(.82)), trait); // jambes
-    }
-  }
-
-  @override
-  bool shouldRepaint(_PeintreMachine old) => old.type != type;
-}
-
-// ---------- Séance en direct + timer de repos ----------
+// ---------- Séance en direct : un instrument, pas une affiche ----------
 class SeanceLive extends StatefulWidget {
   const SeanceLive({super.key, required this.seance});
   final Seance seance;
@@ -429,13 +608,26 @@ class SeanceLive extends StatefulWidget {
 
 class _SeanceLiveState extends State<SeanceLive> {
   Timer? _timer;
-  DateTime? _finRepos; // horodatage de fin : reste juste même en arrière-plan
+  DateTime? _finRepos; // horodatage : juste même en arrière-plan
   int reposTotal = 90;
+  final _debut = DateTime.now();
+  Timer? _chrono;
 
   int get reposRestant {
     if (_finRepos == null) return 0;
-    final r = _finRepos!.difference(DateTime.now()).inSeconds;
-    return math.max(0, r);
+    return math.max(0, _finRepos!.difference(DateTime.now()).inSeconds);
+  }
+
+  String get _duree {
+    final d = DateTime.now().difference(_debut);
+    return '${d.inMinutes}:${(d.inSeconds % 60).toString().padLeft(2, '0')}';
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _chrono = Timer.periodic(
+        const Duration(seconds: 1), (_) => mounted ? setState(() {}) : null);
   }
 
   void _lancerRepos(int secondes) {
@@ -446,8 +638,7 @@ class _SeanceLiveState extends State<SeanceLive> {
       if (!mounted) return;
       setState(() {});
       if (reposRestant == 0) _timer?.cancel();
-      // TODO mobile : notification + vibration à la fin du repos
-      // (équivalent du WorkoutTimerService Kotlin).
+      // TODO mobile : notification + vibration (WorkoutTimerService Kotlin).
     });
     setState(() {});
   }
@@ -455,6 +646,7 @@ class _SeanceLiveState extends State<SeanceLive> {
   @override
   void dispose() {
     _timer?.cancel();
+    _chrono?.cancel();
     super.dispose();
   }
 
@@ -463,116 +655,221 @@ class _SeanceLiveState extends State<SeanceLive> {
     final restant = reposRestant;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.seance.titre),
-        backgroundColor: Colors.transparent,
+        title: Text(widget.seance.titre.toUpperCase(),
+            style: const TextStyle(
+                fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: .5)),
         actions: [
+          Center(
+            child: Text(_duree,
+                style: const TextStyle(
+                    color: C.gris,
+                    fontSize: 15,
+                    fontFeatures: [FontFeature.tabularFigures()])),
+          ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Terminer'),
+            child: const Text('TERMINER',
+                style: TextStyle(
+                    color: C.volt,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: .5)),
           ),
         ],
       ),
-      body: ListView(padding: const EdgeInsets.fromLTRB(20, 8, 20, 120), children: [
-        if (restant > 0)
-          Card(
-            color: Palette.indigo,
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Row(children: [
-                SizedBox(
-                  width: 64,
-                  height: 64,
-                  child: CircularProgressIndicator(
-                    value: restant / reposTotal,
-                    strokeWidth: 7,
-                    color: Palette.menthe,
-                    backgroundColor: Colors.white24,
+      body: ListView(
+        padding: const EdgeInsets.only(bottom: 110),
+        children: [
+          for (final ex in widget.seance.exercices) _blocExercice(ex),
+        ],
+      ),
+      // Timer de repos : barre pleine largeur, gros chiffres, lisible en salle.
+      bottomSheet: restant > 0
+          ? Container(
+              color: C.volt,
+              padding: const EdgeInsets.fromLTRB(20, 14, 12, 22),
+              child: Row(
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text('REPOS',
+                          style: TextStyle(
+                              color: C.noir,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: 1.6)),
+                      Text(
+                          '${restant ~/ 60}:${(restant % 60).toString().padLeft(2, '0')}',
+                          style: const TextStyle(
+                              color: C.noir,
+                              fontSize: 44,
+                              fontWeight: FontWeight.w900,
+                              height: 1,
+                              fontFeatures: [FontFeature.tabularFigures()])),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 16),
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('REPOS', style: TextStyle(color: Colors.white70, letterSpacing: 1.4)),
-                  Text('${restant ~/ 60}:${(restant % 60).toString().padLeft(2, '0')}',
-                      style: const TextStyle(color: Colors.white, fontSize: 30, fontWeight: FontWeight.w800)),
-                ]),
-                const Spacer(),
-                TextButton(
-                  onPressed: () => setState(() => _finRepos = null),
-                  child: const Text('Passer', style: TextStyle(color: Colors.white)),
-                ),
-              ]),
-            ),
-          ),
-        for (final ex in widget.seance.exercices) _carteExercice(ex),
-      ]),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () =>
+                        _lancerRepos(reposRestant + 30),
+                    child: const Text('+30 s',
+                        style: TextStyle(
+                            color: C.noir, fontWeight: FontWeight.w800)),
+                  ),
+                  TextButton(
+                    onPressed: () => setState(() => _finRepos = null),
+                    child: const Text('PASSER',
+                        style: TextStyle(
+                            color: C.noir, fontWeight: FontWeight.w800)),
+                  ),
+                ],
+              ),
+            )
+          : null,
     );
   }
 
-  Widget _carteExercice(ExerciceSeance ex) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 14),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            IllustrationMachine(type: ex.def.machine, taille: 52),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(ex.def.nom,
-                  style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-            ),
-            IconButton(
-              icon: Icon(ex.favori ? Icons.star_rounded : Icons.star_border_rounded,
-                  color: Palette.soleil),
-              onPressed: () => setState(() => ex.favori = !ex.favori),
-            ),
-          ]),
-          const SizedBox(height: 8),
-          for (var i = 0; i < ex.series.length; i++) _ligneSerie(ex, i),
-          TextButton.icon(
-            onPressed: () => setState(() => ex.series.add(Serie())),
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Ajouter une série'),
+  Widget _blocExercice(ExerciceSeance ex) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 26, 20, 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(ex.def.nom,
+                    style: const TextStyle(
+                        color: C.blanc,
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800)),
+              ),
+              IconButton(
+                icon: Icon(
+                    ex.favori ? Icons.star : Icons.star_border,
+                    color: ex.favori ? C.volt : C.grisFonce,
+                    size: 20),
+                onPressed: () => setState(() => ex.favori = !ex.favori),
+              ),
+            ],
           ),
-        ]),
-      ),
+        ),
+        // En-tête du tableau, façon Hevy/Strong.
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 20),
+          child: Row(
+            children: [
+              SizedBox(width: 44, child: Text('SÉRIE', style: _label)),
+              Expanded(child: Text('PRÉCÉDENT', style: _label)),
+              SizedBox(width: 86, child: Text('KG', style: _label)),
+              SizedBox(width: 52, child: Text('REPS', style: _label)),
+              SizedBox(width: 40),
+            ],
+          ),
+        ),
+        const SizedBox(height: 6),
+        for (var i = 0; i < ex.series.length; i++) _ligneSerie(ex, i),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+          child: TextButton(
+            onPressed: () => setState(() => ex.series.add(Serie())),
+            style: TextButton.styleFrom(
+                foregroundColor: C.gris, padding: EdgeInsets.zero),
+            child: const Text('+ AJOUTER UNE SÉRIE',
+                style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: .8)),
+          ),
+        ),
+      ],
     );
   }
 
   Widget _ligneSerie(ExerciceSeance ex, int i) {
     final s = ex.series[i];
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(children: [
-        CircleAvatar(
-          radius: 15,
-          backgroundColor: s.echauffement
-              ? Palette.soleil.withValues(alpha: .2)
-              : Palette.indigo.withValues(alpha: .12),
-          child: Text(s.echauffement ? 'É' : '$i',
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-        ),
-        const SizedBox(width: 10),
-        Expanded(child: Text('${s.poids.toStringAsFixed(s.poids % 1 == 0 ? 0 : 1)} kg × ${s.reps} reps')),
-        IconButton(
-          icon: const Icon(Icons.remove_circle_outline_rounded),
-          onPressed: () => setState(() => s.poids = math.max(0, s.poids - 2.5)),
-        ),
-        IconButton(
-          icon: const Icon(Icons.add_circle_outline_rounded),
-          onPressed: () => setState(() => s.poids += 2.5),
-        ),
-        Checkbox(
-          value: s.faite,
-          activeColor: Palette.menthe,
-          onChanged: (v) {
-            setState(() => s.faite = v ?? false);
-            if (s.faite && !s.echauffement) _lancerRepos(90);
-          },
-        ),
-      ]),
+    final num = s.echauffement ? 'É' : '${i}';
+    return Container(
+      color: s.faite ? C.surface : Colors.transparent,
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 44,
+            child: Text(num,
+                style: TextStyle(
+                    color: s.echauffement ? C.grisFonce : C.blanc,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700)),
+          ),
+          Expanded(
+            child: Text(s.echauffement ? '—' : '60 × 10',
+                style: const TextStyle(
+                    color: C.grisFonce,
+                    fontSize: 15,
+                    fontFeatures: [FontFeature.tabularFigures()])),
+          ),
+          SizedBox(
+            width: 86,
+            child: Row(
+              children: [
+                _pas(Icons.remove, () =>
+                    setState(() => s.poids = math.max(0, s.poids - 2.5))),
+                Expanded(
+                  child: Text(
+                      s.poids.toStringAsFixed(s.poids % 1 == 0 ? 0 : 1),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                          color: C.blanc,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: [FontFeature.tabularFigures()])),
+                ),
+                _pas(Icons.add, () => setState(() => s.poids += 2.5)),
+              ],
+            ),
+          ),
+          SizedBox(
+            width: 52,
+            child: Text('${s.reps}',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    color: C.blanc,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: [FontFeature.tabularFigures()])),
+          ),
+          SizedBox(
+            width: 40,
+            child: GestureDetector(
+              onTap: () {
+                setState(() => s.faite = !s.faite);
+                if (s.faite && !s.echauffement) _lancerRepos(90);
+              },
+              child: Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: s.faite ? C.volt : Colors.transparent,
+                  border: Border.all(
+                      color: s.faite ? C.volt : C.ligne, width: 1.5),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Icon(Icons.check,
+                    size: 20, color: s.faite ? C.noir : C.grisFonce),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
+
+  Widget _pas(IconData icone, VoidCallback onTap) => GestureDetector(
+        onTap: onTap,
+        child: Icon(icone, color: C.grisFonce, size: 18),
+      );
 }
 
 // ---------- Calendrier ----------
@@ -582,6 +879,10 @@ class Calendrier extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
+    const mois = [
+      'JANVIER', 'FÉVRIER', 'MARS', 'AVRIL', 'MAI', 'JUIN',
+      'JUILLET', 'AOÛT', 'SEPTEMBRE', 'OCTOBRE', 'NOVEMBRE', 'DÉCEMBRE'
+    ];
     final premier = DateTime(now.year, now.month, 1);
     final jours = DateTime(now.year, now.month + 1, 0).day;
     final decalage = premier.weekday - 1;
@@ -589,39 +890,58 @@ class Calendrier extends StatelessWidget {
         .where((s) => s.date.year == now.year && s.date.month == now.month)
         .map((s) => s.date.day)
         .toSet();
-    return ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 32), children: [
-      const Text('Calendrier', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
-      Text('${now.month}/${now.year} — ${joursSeance.length} séance(s) ce mois-ci',
-          style: const TextStyle(color: Palette.gris)),
-      const SizedBox(height: 18),
-      GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 7, mainAxisSpacing: 8, crossAxisSpacing: 8),
-        itemCount: decalage + jours,
-        itemBuilder: (_, i) {
-          if (i < decalage) return const SizedBox.shrink();
-          final jour = i - decalage + 1;
-          final actif = joursSeance.contains(jour);
-          final aujourdhui = jour == now.day;
-          return Container(
-            decoration: BoxDecoration(
-              color: actif ? Palette.indigo : Palette.carte,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                  color: aujourdhui ? Palette.menthe : const Color(0xFFE7E9F2),
-                  width: aujourdhui ? 2 : 1),
-            ),
-            alignment: Alignment.center,
-            child: Text('$jour',
-                style: TextStyle(
-                    color: actif ? Colors.white : Palette.encre,
-                    fontWeight: FontWeight.w600)),
-          );
-        },
-      ),
-    ]);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
+      children: [
+        const Text('CALENDRIER',
+            style: TextStyle(
+                color: C.blanc,
+                fontSize: 32,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -.5)),
+        const SizedBox(height: 4),
+        Text('${mois[now.month - 1]} ${now.year} · ${joursSeance.length} séances',
+            style: const TextStyle(color: C.gris, fontSize: 13)),
+        const SizedBox(height: 26),
+        Row(
+          children: [
+            for (final j in ['L', 'M', 'M', 'J', 'V', 'S', 'D'])
+              Expanded(
+                  child: Text(j,
+                      textAlign: TextAlign.center, style: _label)),
+          ],
+        ),
+        const SizedBox(height: 12),
+        GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 7, mainAxisSpacing: 4, crossAxisSpacing: 4),
+          itemCount: decalage + jours,
+          itemBuilder: (_, i) {
+            if (i < decalage) return const SizedBox.shrink();
+            final jour = i - decalage + 1;
+            final actif = joursSeance.contains(jour);
+            final aujourdhui = jour == now.day;
+            return Container(
+              decoration: BoxDecoration(
+                color: actif ? C.volt : Colors.transparent,
+                border: Border.all(
+                    color: aujourdhui && !actif ? C.blanc : C.ligne),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              alignment: Alignment.center,
+              child: Text('$jour',
+                  style: TextStyle(
+                      color: actif ? C.noir : C.blanc,
+                      fontSize: 15,
+                      fontWeight:
+                          actif ? FontWeight.w800 : FontWeight.w500)),
+            );
+          },
+        ),
+      ],
+    );
   }
 }
 
@@ -634,52 +954,82 @@ class Stats extends StatelessWidget {
     final parCategorie = <String, int>{};
     for (final s in seances) {
       for (final e in s.exercices) {
-        parCategorie[e.def.categorie] = (parCategorie[e.def.categorie] ?? 0) + 1;
+        parCategorie[e.def.categorie] =
+            (parCategorie[e.def.categorie] ?? 0) + 1;
       }
     }
     final maxV = parCategorie.values.fold(1, math.max);
-    return ListView(padding: const EdgeInsets.fromLTRB(20, 16, 20, 32), children: [
-      const Text('Statistiques', style: TextStyle(fontSize: 30, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 16),
-      Row(children: [
-        _tuile('${seances.length}', 'séances'),
-        const SizedBox(width: 12),
-        _tuile('${seances.fold(0, (a, s) => a + s.exercices.length)}', 'exercices'),
-      ]),
-      const SizedBox(height: 24),
-      const Text('Répartition musculaire',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-      const SizedBox(height: 12),
-      for (final e in parCategorie.entries)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Row(children: [
-            SizedBox(width: 96, child: Text(e.key)),
-            Expanded(
-              child: LinearProgressIndicator(
-                value: e.value / maxV,
-                minHeight: 12,
-                borderRadius: BorderRadius.circular(99),
-                color: Palette.indigo,
-                backgroundColor: Palette.indigo.withValues(alpha: .12),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Text('${e.value}'),
-          ]),
+    final minutes = seances.fold(0, (a, s) => a + s.dureeMin);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
+      children: [
+        const Text('STATS',
+            style: TextStyle(
+                color: C.blanc,
+                fontSize: 32,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -.5)),
+        const SizedBox(height: 26),
+        Row(
+          children: [
+            _chiffre('${seances.length}', 'SÉANCES'),
+            _chiffre('$minutes', 'MINUTES'),
+            _chiffre(
+                '${seances.fold(0, (a, s) => a + s.exercices.length)}',
+                'EXERCICES'),
+          ],
         ),
-    ]);
+        const SizedBox(height: 36),
+        const Text('RÉPARTITION MUSCULAIRE', style: _label),
+        const SizedBox(height: 16),
+        for (final e in parCategorie.entries)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(e.key,
+                        style: const TextStyle(
+                            color: C.blanc,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600)),
+                    Text('${e.value}',
+                        style: const TextStyle(
+                            color: C.gris,
+                            fontFeatures: [FontFeature.tabularFigures()])),
+                  ],
+                ),
+                const SizedBox(height: 7),
+                LinearProgressIndicator(
+                  value: e.value / maxV,
+                  minHeight: 4,
+                  color: C.volt,
+                  backgroundColor: C.ligne,
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 
-  Widget _tuile(String valeur, String label) => Expanded(
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.all(18),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(valeur, style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
-              Text(label, style: const TextStyle(color: Palette.gris)),
-            ]),
-          ),
+  Widget _chiffre(String valeur, String label) => Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(valeur,
+                style: const TextStyle(
+                    color: C.blanc,
+                    fontSize: 40,
+                    fontWeight: FontWeight.w900,
+                    height: 1,
+                    fontFeatures: [FontFeature.tabularFigures()])),
+            const SizedBox(height: 6),
+            Text(label, style: _label),
+          ],
         ),
       );
 }

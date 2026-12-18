@@ -49,3 +49,11 @@ flutter analyze
 flutter test
 flutter build web
 ```
+## Design (refonte 18/12/2026)
+Noir vrai / blanc + accent volt, éditorial sportif inspiré des grandes
+applis fitness (photo plein cadre, typo massive, séance en tableau).
+Photos et vidéo des mouvements générées en style catalogue premium
+(`assets/exercices/`, `assets/videos/bench-press.mp4`) — aucun asset de
+marque. Les binaires ne passent pas par le connecteur GitHub MCP :
+récupérer le dossier assets depuis l'aperçu ou l'archive fournie, puis
+`git add flutter/assets && git commit && git push` depuis le PC.

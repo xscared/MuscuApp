@@ -4,7 +4,7 @@ import 'package:muscuapp/main.dart';
 void main() {
   testWidgets('affiche accueil et navigation', (tester) async {
     await tester.pumpWidget(const MuscuApp());
-    expect(find.text('Prêt à pousser ?'), findsOneWidget);
+    expect(find.text('PUSH\nDAY'), findsOneWidget);
     expect(find.text('Exercices'), findsOneWidget);
     expect(find.text('Calendrier'), findsOneWidget);
     expect(find.text('Stats'), findsOneWidget);
