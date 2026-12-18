@@ -107,11 +107,11 @@ class TimerRepos {
         try {
           await _notifs.show(
               2,
-              'Repos terminé',
-              'À toi de jouer.',
-              const NotificationDetails(
+              tr('Repos terminé'),
+              tr('À toi de jouer.'),
+              NotificationDetails(
                   android: AndroidNotificationDetails(
-                      'repos_fin', 'Fin de repos',
+                      'repos_fin', tr('Fin de repos'),
                       importance: Importance.max,
                       priority: Priority.high,
                       enableVibration: true)));
@@ -122,10 +122,10 @@ class TimerRepos {
     try {
       await _notifs.show(
           1,
-          'Repos en cours',
-          'Fin dans ${fmtDuree(secondes)}',
+          tr('Repos en cours'),
+          tr('Fin dans ${fmtDuree(secondes)}'),
           NotificationDetails(
-              android: AndroidNotificationDetails('repos', 'Timer de repos',
+              android: AndroidNotificationDetails('repos', tr('Timer de repos'),
                   importance: Importance.low,
                   priority: Priority.low,
                   ongoing: true,
@@ -204,7 +204,7 @@ class BulleRepos extends StatelessWidget {
                     child: OutlinedButton(
                   onPressed: () =>
                       pause ? TimerRepos.reprendre() : TimerRepos.pause(),
-                  child: Text(pause ? 'REPRENDRE' : 'PAUSE'),
+                  child: Text(tr(pause ? 'REPRENDRE' : 'PAUSE')),
                 )),
                 const SizedBox(width: 8),
                 Expanded(
@@ -329,39 +329,39 @@ class MuscuApp extends StatelessWidget {
     return ValueListenableBuilder<String>(
       valueListenable: Langue.code,
       builder: (context, code, _) => MaterialApp(
-      locale: Locale(code),
-      navigatorKey: navigateurMuscu,
-      title: 'MuscuApp',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: C.noir,
-        colorScheme: const ColorScheme.dark(
-          primary: C.volt,
-          onPrimary: C.noir,
-          surface: C.noir,
-          onSurface: C.blanc,
-        ),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: C.noir,
-          foregroundColor: C.blanc,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-        ),
-        dividerTheme: const DividerThemeData(color: C.ligne, thickness: 1),
-        navigationBarTheme: const NavigationBarThemeData(
-          backgroundColor: C.noir,
-          indicatorColor: Colors.transparent,
-          labelTextStyle: WidgetStatePropertyAll(
-            TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+        locale: Locale(code),
+        navigatorKey: navigateurMuscu,
+        title: 'MuscuApp',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          useMaterial3: true,
+          brightness: Brightness.dark,
+          scaffoldBackgroundColor: C.noir,
+          colorScheme: const ColorScheme.dark(
+            primary: C.volt,
+            onPrimary: C.noir,
+            surface: C.noir,
+            onSurface: C.blanc,
+          ),
+          appBarTheme: const AppBarTheme(
+            backgroundColor: C.noir,
+            foregroundColor: C.blanc,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+          ),
+          dividerTheme: const DividerThemeData(color: C.ligne, thickness: 1),
+          navigationBarTheme: const NavigationBarThemeData(
+            backgroundColor: C.noir,
+            indicatorColor: Colors.transparent,
+            labelTextStyle: WidgetStatePropertyAll(
+              TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+            ),
           ),
         ),
-      ),
-      builder: (context, child) => BulleRepos(child: child!),
-      home: Langue.premierLancement
-          ? ChoixLangue(key: ValueKey('langue-$code'))
-          : Coquille(key: ValueKey('app-$code')),
+        builder: (context, child) => BulleRepos(child: child!),
+        home: Langue.premierLancement
+            ? ChoixLangue(key: ValueKey('langue-$code'))
+            : Coquille(key: ValueKey('app-$code')),
       ),
     );
   }
@@ -411,8 +411,7 @@ class ChoixLangue extends StatelessWidget {
                         alignment: Alignment.centerLeft,
                         padding: const EdgeInsets.symmetric(horizontal: 18),
                         shape: const RoundedRectangleBorder(
-                            borderRadius:
-                                BorderRadius.all(Radius.circular(4))),
+                            borderRadius: BorderRadius.all(Radius.circular(4))),
                       ),
                       child: Text(e.value,
                           style: const TextStyle(
@@ -565,7 +564,7 @@ class ExerciceSuggere {
   String get prescription => switch (unite) {
         's' => '$series × $reps s',
         'min' => '$series × $reps min',
-        'reps/jambe' => '$series × $reps / jambe',
+        'reps/jambe' => '$series × $reps ${tr('/ jambe')}',
         _ => '$series × $reps',
       };
 }
@@ -962,16 +961,17 @@ class _CoquilleState extends State<Coquille> {
       builder: (context) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(tr('AJOUTER « ${suggestion.titre.toUpperCase()} »'), style: _label),
+          Text(tr('AJOUTER « ${suggestion.titre.toUpperCase()} »'),
+              style: _label),
           const SizedBox(height: 6),
           Text(tr('Quel jour dans ton programme ?'),
               style: TextStyle(
                   color: C.blanc, fontSize: 17, fontWeight: FontWeight.w800)),
           if (suggestion.jambesLourdes) ...[
             const SizedBox(height: 8),
-            const Text(
-                'Jambes lourdes : évite si possible la veille de '
-                'Bas 1 (mer) et Bas 2 (sam).',
+            Text(
+                tr('Jambes lourdes : évite si possible la veille de '
+                    'Bas 1 (mer) et Bas 2 (sam).'),
                 style: TextStyle(color: C.gris, fontSize: 13, height: 1.4)),
           ],
           const SizedBox(height: 14),
@@ -984,7 +984,7 @@ class _CoquilleState extends State<Coquille> {
                       color: C.blanc, fontWeight: FontWeight.w800)),
               trailing: Text(
                   joursPreferes[i] ??
-                      (i == DateTime.now().weekday ? 'AUJOURD’HUI' : ''),
+                      (i == DateTime.now().weekday ? tr('AUJOURD’HUI') : ''),
                   style: const TextStyle(
                       color: C.volt,
                       fontSize: 12,
@@ -1006,8 +1006,8 @@ class _CoquilleState extends State<Coquille> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         backgroundColor: C.surface,
         content: Text(
-            '« ${suggestion.titre} » ajoutée le '
-            '${jours[jour - 1]} à ton programme.',
+            tr('« ${suggestion.titre} » ajoutée le '
+                '${jours[jour - 1]} à ton programme.'),
             style: const TextStyle(color: C.blanc)),
       ));
     }
@@ -1048,10 +1048,10 @@ class _CoquilleState extends State<Coquille> {
             style:
                 const TextStyle(color: C.blanc, fontWeight: FontWeight.w900)),
         content: Text(
-            '${pack.jours} séances/semaine (${pack.seances.map((x) => joursLongs[x.jour - 1]).join(', ')}), '
-            '${pack.dureeMin} min par séance.\n\n'
-            'Ton programme perso Haut / Bas est conservé : le pack '
-            's’ajoute à ton programme, il ne l’écrase pas.',
+            tr('${pack.jours} séances/semaine (${pack.seances.map((x) => joursLongs[x.jour - 1]).join(', ')}), '
+                '${pack.dureeMin} min par séance.\n\n'
+                'Ton programme perso Haut / Bas est conservé : le pack '
+                's’ajoute à ton programme, il ne l’écrase pas.'),
             style: const TextStyle(color: C.gris, height: 1.45)),
         actions: [
           TextButton(
@@ -1084,7 +1084,7 @@ class _CoquilleState extends State<Coquille> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         backgroundColor: C.surface,
         content: Text(
-            'Pack « ${pack.titre} » adopté : ${ajoutees.length} séances ajoutées à ton programme.',
+            tr('Pack « ${pack.titre} » adopté : ${ajoutees.length} séances ajoutées à ton programme.'),
             style: const TextStyle(color: C.blanc)),
       ));
     }
@@ -1367,12 +1367,12 @@ class Accueil extends StatelessWidget {
     const mois = [
       'JANV',
       'FÉVR',
-      'MARS',
+      'MARS.',
       'AVR',
-      'MAI',
-      'JUIN',
+      'MAI.',
+      'JUIN.',
       'JUIL',
-      'AOÛT',
+      'AOÛT.',
       'SEPT',
       'OCT',
       'NOV',
@@ -1413,7 +1413,8 @@ class Accueil extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                           letterSpacing: .3)),
                   const SizedBox(height: 3),
-                  Text(tr('${s.exercices.length} exercices · ${s.dureeMin} min'),
+                  Text(
+                      tr('${s.exercices.length} exercices · ${s.dureeMin} min'),
                       style: const TextStyle(color: C.gris, fontSize: 13)),
                 ],
               ),
@@ -1454,7 +1455,7 @@ class SectionSuggestions extends StatelessWidget {
       ),
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-        child: Text(texteContexteSuggestions(now),
+        child: Text(tr(texteContexteSuggestions(now)),
             style: const TextStyle(color: C.gris, fontSize: 13, height: 1.4)),
       ),
       for (final suggestion in suggestionsOrdonnees(now))
@@ -1506,7 +1507,7 @@ class CarteSuggestion extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                   '${suggestion.dureeMin} MIN · '
-                  '${suggestion.niveau.toUpperCase()}',
+                  '${tr(suggestion.niveau).toUpperCase()}',
                   style: const TextStyle(
                       color: C.volt,
                       fontSize: 11,
@@ -1732,7 +1733,7 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final s in ['Libre', ...programme.keys])
               ChoiceChip(
-                label: Text(s == 'Libre' ? 'Séance libre vide' : s),
+                label: Text(tr(s == 'Libre' ? 'Séance libre vide' : s)),
                 selected: _source == s,
                 onSelected: (_) => _appliquerSource(s),
                 selectedColor: C.volt,
@@ -1773,7 +1774,7 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
           ]),
           const SizedBox(height: 24),
           Text(
-              'EXERCICES · ${_choisis.length} CHOISI${_choisis.length > 1 ? 'S' : ''}',
+              tr('EXERCICES · ${_choisis.length} CHOISI${_choisis.length > 1 ? 'S' : ''}'),
               style: _label),
           const SizedBox(height: 10),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -1825,9 +1826,9 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
                 textStyle:
                     const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
               ),
-              child: Text(_choisis.isEmpty
+              child: Text(tr(_choisis.isEmpty
                   ? 'CHOISIS AU MOINS 1 EXERCICE'
-                  : 'ENREGISTRER LA SÉANCE'),
+                  : 'ENREGISTRER LA SÉANCE')),
             ),
           ),
         ),
@@ -1876,7 +1877,7 @@ class _BibliothequeState extends State<Bibliotheque> {
         Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: Text(
-              '${catalogue.length} mouvements · silhouette et vidéo sur chaque fiche',
+              tr('${catalogue.length} mouvements · silhouette et vidéo sur chaque fiche'),
               style: const TextStyle(color: C.gris, fontSize: 13)),
         ),
         // Filtres texte, soulignement volt — pas de chips bonbon.
@@ -2142,10 +2143,10 @@ class _SeanceLiveState extends State<SeanceLive> {
         title: Text(tr('Terminer la séance ?'),
             style: TextStyle(color: C.blanc, fontWeight: FontWeight.w800)),
         content: Text(
-            '${widget.seance.titre} · $_duree\n'
-            '$exos exercices · $seriesFaites/$seriesTotal séries faites\n\n'
-            'La séance sera enregistrée. Tu peux aussi annuler et '
-            'continuer sans rien perdre.',
+            tr('${widget.seance.titre} · $_duree\n'
+                '$exos exercices · $seriesFaites/$seriesTotal séries faites\n\n'
+                'La séance sera enregistrée. Tu peux aussi annuler et '
+                'continuer sans rien perdre.'),
             style: const TextStyle(color: C.gris, height: 1.45)),
         actions: [
           TextButton(
@@ -2239,7 +2240,7 @@ class _SeanceLiveState extends State<SeanceLive> {
             accent: true),
         for (final preset in ReglagesRepos.presets)
           bouton(fmtDuree(preset), () => _lancerRepos(preset)),
-        bouton('Perso', () async {
+        bouton(tr('Perso'), () async {
           final sec = await choisirDuree(
               context, ReglagesRepos.defaut, 'Repos personnalisé');
           if (sec != null && mounted) _lancerRepos(sec);
@@ -2305,7 +2306,7 @@ class _SeanceLiveState extends State<SeanceLive> {
 
   Widget _ligneSerie(ExerciceSeance ex, int i) {
     final s = ex.series[i];
-    final num = s.echauffement ? 'É' : '$i';
+    final num = s.echauffement ? tr('É') : '$i';
     return Container(
       color: s.faite ? C.surface : Colors.transparent,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -2409,8 +2410,8 @@ class Calendrier extends StatelessWidget {
       'FÉVRIER',
       'MARS',
       'AVRIL',
-      'MAI',
-      'JUIN',
+      'MAI.',
+      'JUIN.',
       'JUILLET',
       'AOÛT',
       'SEPTEMBRE',
@@ -2436,7 +2437,7 @@ class Calendrier extends StatelessWidget {
                 letterSpacing: -.5)),
         const SizedBox(height: 4),
         Text(
-            '${mois[now.month - 1]} ${now.year} · ${joursSeance.length} séances',
+            tr('${mois[now.month - 1]} ${now.year} · ${joursSeance.length} séances'),
             style: const TextStyle(color: C.gris, fontSize: 13)),
         const SizedBox(height: 18),
         SizedBox(
@@ -2483,9 +2484,10 @@ class Calendrier extends StatelessWidget {
         const SizedBox(height: 26),
         Row(
           children: [
-            for (final j in ['L', 'M', 'M', 'J', 'V', 'S', 'D'])
+            for (final j in ['LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM', 'DIM'])
               Expanded(
-                  child: Text(tr(j), textAlign: TextAlign.center, style: _label)),
+                  child:
+                      Text(tr(j), textAlign: TextAlign.center, style: _label)),
           ],
         ),
         const SizedBox(height: 12),
@@ -2528,7 +2530,8 @@ class Calendrier extends StatelessWidget {
                     style: const TextStyle(
                         color: C.blanc, fontWeight: FontWeight.w800)),
               ),
-              Text(tr('${s.date.day}/${s.date.month} · ${s.exercices.length} ex.'),
+              Text(
+                  tr('${s.date.day}/${s.date.month} · ${s.exercices.length} ex.'),
                   style: const TextStyle(color: C.gris, fontSize: 13)),
             ]),
           ),
@@ -2640,8 +2643,8 @@ class _ParametresState extends State<Parametres> {
       title: Text(tr(titre),
           style: const TextStyle(
               color: C.blanc, fontSize: 16, fontWeight: FontWeight.w700)),
-      subtitle:
-          Text(tr(sousTitre), style: const TextStyle(color: C.gris, fontSize: 13)),
+      subtitle: Text(tr(sousTitre),
+          style: const TextStyle(color: C.gris, fontSize: 13)),
       trailing: Text(fmtDuree(valeur),
           style: const TextStyle(
               color: C.volt,
@@ -2709,14 +2712,14 @@ class _ParametresState extends State<Parametres> {
         for (var i = 0; i < ReglagesRepos.presets.length; i++)
           _ligne('Preset ${i + 1}', 'Bouton rapide pendant la séance',
               ReglagesRepos.presets[i], (v) => ReglagesRepos.presets[i] = v),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 18, 20, 0),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
           child: Text(
-              'Dès que tu lances un repos, le chrono passe '
-              'automatiquement en bulle flottante. En arrière-plan sur '
-              'Android, il reste visible en notification avec compte à '
-              'rebours. Autorise les notifications quand l\'app le '
-              'demande.',
+              tr('Dès que tu lances un repos, le chrono passe '
+                  'automatiquement en bulle flottante. En arrière-plan sur '
+                  'Android, il reste visible en notification avec compte à '
+                  'rebours. Autorise les notifications quand l\'app le '
+                  'demande.'),
               style: TextStyle(color: C.gris, fontSize: 13, height: 1.45)),
         ),
       ],
