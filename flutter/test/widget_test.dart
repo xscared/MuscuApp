@@ -288,4 +288,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('DIESES PAKET ÜBERNEHMEN'), findsOneWidget);
   });
+
+  testWidgets('motion: premier lancement langue -> accueil animé',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(() {
+      Langue.premierLancement = false;
+      Langue.code.value = 'fr';
+    });
+    Langue.premierLancement = true;
+    Langue.code.value = 'fr';
+    await tester.pumpWidget(const MuscuApp());
+    // Entrées en cascade présentes dès la première frame.
+    expect(find.byType(EntreeAnimee), findsWidgets);
+    expect(find.text('Choisis ta langue'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 900));
+    await tester.tap(find.text('English'));
+    await tester.pump(const Duration(milliseconds: 200));
+    // Retour visuel de sélection avant bascule.
+    expect(find.byIcon(Icons.check), findsWidgets);
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('NEW WORKOUT'), findsOneWidget);
+  });
+
+  testWidgets('motion réduite: accueil immédiat sans animation',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(const MediaQuery(
+      data: MediaQueryData(disableAnimations: true),
+      child: MuscuApp(),
+    ));
+    await tester.pump();
+    final entrees = tester.widgetList<EntreeAnimee>(find.byType(EntreeAnimee));
+    expect(entrees, isNotEmpty);
+    expect(find.text('NOUVELLE SÉANCE'), findsOneWidget);
+    // Aucune animation en cours : un seul pump suffit, rien à settle.
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
 }

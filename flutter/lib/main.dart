@@ -36,6 +36,153 @@ const _label = TextStyle(
   letterSpacing: 1.6,
 );
 
+/// ---------- Motion design (Arsene, 2026-12-18) ----------
+/// Animations courtes (200-600 ms), transform/opacity uniquement,
+/// aucune boucle pendant la séance. Respecte le réglage système
+/// « réduire les animations » (MediaQuery.disableAnimations).
+bool reduireMotion(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context);
+
+/// Entrée douce : fondu + montée (+ léger scale optionnel), avec
+/// délai pour les cascades. Ne rejoue pas aux rebuilds.
+class EntreeAnimee extends StatefulWidget {
+  const EntreeAnimee({
+    super.key,
+    required this.child,
+    this.delaiMs = 0,
+    this.dy = 18,
+    this.scaleDebut = 1,
+    this.dureeMs = 520,
+  });
+  final Widget child;
+  final int delaiMs;
+  final double dy;
+  final double scaleDebut;
+  final int dureeMs;
+  @override
+  State<EntreeAnimee> createState() => _EntreeAnimeeState();
+}
+
+class _EntreeAnimeeState extends State<EntreeAnimee>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+      vsync: this,
+      duration: Duration(milliseconds: widget.dureeMs + widget.delaiMs));
+  bool _lance = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (reduireMotion(context)) {
+      _c.value = 1;
+    } else if (!_lance) {
+      _lance = true;
+      _c.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final total = widget.dureeMs + widget.delaiMs;
+    final anim = CurvedAnimation(
+      parent: _c,
+      curve: Interval(widget.delaiMs / total, 1, curve: Curves.easeOutCubic),
+    );
+    return AnimatedBuilder(
+      animation: anim,
+      builder: (context, child) {
+        final t = anim.value;
+        return Opacity(
+          opacity: t,
+          child: Transform.translate(
+            offset: Offset(0, widget.dy * (1 - t)),
+            child: widget.scaleDebut == 1
+                ? child
+                : Transform.scale(
+                    scale: widget.scaleDebut + (1 - widget.scaleDebut) * t,
+                    child: child),
+          ),
+        );
+      },
+      child: widget.child,
+    );
+  }
+}
+
+/// Transition d'écran MuscuApp : fondu + montée légère, 380 ms.
+/// Remplace MaterialPageRoute partout (séance, programmes, fiche…).
+class RouteMuscu<T> extends PageRouteBuilder<T> {
+  RouteMuscu({required WidgetBuilder builder})
+      : super(
+          pageBuilder: (context, animation, secondary) => builder(context),
+          transitionDuration: const Duration(milliseconds: 380),
+          reverseTransitionDuration: const Duration(milliseconds: 260),
+          transitionsBuilder: (context, animation, secondary, child) {
+            if (reduireMotion(context)) return child;
+            final courbe =
+                CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+            return FadeTransition(
+              opacity: courbe,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                        begin: const Offset(0, 0.035), end: Offset.zero)
+                    .animate(courbe),
+                child: child,
+              ),
+            );
+          },
+        );
+}
+
+/// Entrée des dialogues (confirmation de fin, adoption de pack) :
+/// fondu + scale 0.96 -> 1, sobre.
+Widget transitionDialogue(BuildContext context, Animation<double> animation,
+    Animation<double> secondary, Widget child) {
+  if (reduireMotion(context)) return child;
+  final courbe = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
+  return FadeTransition(
+    opacity: courbe,
+    child: ScaleTransition(
+      scale: Tween<double>(begin: .96, end: 1).animate(courbe),
+      child: child,
+    ),
+  );
+}
+
+/// Dialogue MuscuApp : showGeneralDialog + transitionDialogue,
+/// barrière sombre, fermeture au tap extérieur comme showDialog.
+Future<T?> dialogueMuscu<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+}) {
+  return showGeneralDialog<T>(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    barrierColor: Colors.black54,
+    transitionDuration: reduireMotion(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 300),
+    transitionBuilder: transitionDialogue,
+    pageBuilder: (context, animation, secondary) => builder(context),
+  );
+}
+
+/// Style d'animation des feuilles basses (contrôles bulle, durées,
+/// choix du jour) : montée douce, pas de rebond kitsch.
+const styleFeuille = AnimationStyle(
+  duration: Duration(milliseconds: 380),
+  reverseDuration: Duration(milliseconds: 260),
+  curve: Curves.easeOutCubic,
+  reverseCurve: Curves.easeInCubic,
+);
+
 String fmtDuree(int sec) =>
     '${sec ~/ 60}:${(sec % 60).toString().padLeft(2, '0')}';
 
@@ -181,6 +328,7 @@ class BulleRepos extends StatelessWidget {
     if (ctx == null) return;
     showModalBottomSheet<void>(
       context: ctx,
+      sheetAnimationStyle: styleFeuille,
       backgroundColor: C.surface,
       builder: (context) => ValueListenableBuilder<DateTime?>(
         valueListenable: TimerRepos.fin,
@@ -244,35 +392,49 @@ class BulleRepos extends StatelessWidget {
             Positioned(
               right: 16,
               bottom: 110,
-              child: GestureDetector(
-                onTap: _ouvrirControles,
-                child: SizedBox(
-                  width: 76,
-                  height: 76,
-                  child: Stack(alignment: Alignment.center, children: [
-                    SizedBox.expand(
-                        child: CircularProgressIndicator(
-                      value: TimerRepos.total == 0
-                          ? 0
-                          : TimerRepos.restant / TimerRepos.total,
-                      strokeWidth: 5,
-                      color: C.volt,
-                      backgroundColor: C.ligne,
-                    )),
-                    Container(
-                      width: 62,
-                      height: 62,
-                      decoration: const BoxDecoration(
-                          color: C.noir, shape: BoxShape.circle),
-                      alignment: Alignment.center,
-                      child: Text(pause ? '❚❚' : fmtDuree(TimerRepos.restant),
-                          style: const TextStyle(
-                              color: C.blanc,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w900,
-                              fontFeatures: [FontFeature.tabularFigures()])),
-                    ),
-                  ]),
+              child: EntreeAnimee(
+                dy: 10,
+                scaleDebut: .6,
+                dureeMs: 420,
+                child: GestureDetector(
+                  onTap: _ouvrirControles,
+                  child: SizedBox(
+                    width: 76,
+                    height: 76,
+                    child: Stack(alignment: Alignment.center, children: [
+                      SizedBox.expand(
+                          child: TweenAnimationBuilder<double>(
+                        tween: Tween<double>(
+                            end: TimerRepos.total == 0
+                                ? 0
+                                : TimerRepos.restant / TimerRepos.total),
+                        duration: reduireMotion(context)
+                            ? Duration.zero
+                            : const Duration(milliseconds: 300),
+                        curve: Curves.linear,
+                        builder: (context, valeur, _) =>
+                            CircularProgressIndicator(
+                          value: valeur,
+                          strokeWidth: 5,
+                          color: C.volt,
+                          backgroundColor: C.ligne,
+                        ),
+                      )),
+                      Container(
+                        width: 62,
+                        height: 62,
+                        decoration: const BoxDecoration(
+                            color: C.noir, shape: BoxShape.circle),
+                        alignment: Alignment.center,
+                        child: Text(pause ? '❚❚' : fmtDuree(TimerRepos.restant),
+                            style: const TextStyle(
+                                color: C.blanc,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w900,
+                                fontFeatures: [FontFeature.tabularFigures()])),
+                      ),
+                    ]),
+                  ),
                 ),
               ),
             ),
@@ -287,6 +449,7 @@ Future<int?> choisirDuree(BuildContext context, int initial, String titre) {
   var sec = initial;
   return showModalBottomSheet<int>(
     context: context,
+    sheetAnimationStyle: styleFeuille,
     backgroundColor: C.surface,
     builder: (context) => StatefulBuilder(
       builder: (context, setS) => Padding(
@@ -359,9 +522,29 @@ class MuscuApp extends StatelessWidget {
           ),
         ),
         builder: (context, child) => BulleRepos(child: child!),
-        home: Langue.premierLancement
-            ? ChoixLangue(key: ValueKey('langue-$code'))
-            : Coquille(key: ValueKey('app-$code')),
+        // Transition premier lancement -> accueil : fondu + montée
+        // de l'accueil pendant que l'écran langue s'efface en douceur.
+        home: Builder(
+          builder: (context) => AnimatedSwitcher(
+            duration: reduireMotion(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 560),
+            switchInCurve: Curves.easeOutCubic,
+            switchOutCurve: Curves.easeInCubic,
+            transitionBuilder: (child, animation) => FadeTransition(
+              opacity: animation,
+              child: SlideTransition(
+                position: Tween<Offset>(
+                        begin: const Offset(0, 0.03), end: Offset.zero)
+                    .animate(animation),
+                child: child,
+              ),
+            ),
+            child: Langue.premierLancement
+                ? ChoixLangue(key: ValueKey('langue-$code'))
+                : Coquille(key: ValueKey('app-$code')),
+          ),
+        ),
       ),
     );
   }
@@ -369,10 +552,29 @@ class MuscuApp extends StatelessWidget {
 
 /// Premier lancement (app fraîchement téléchargée) : choix de la langue,
 /// puis page d'accueil. Ensuite, modifiable dans Réglages.
-class ChoixLangue extends StatelessWidget {
+class ChoixLangue extends StatefulWidget {
   const ChoixLangue({super.key});
   @override
+  State<ChoixLangue> createState() => _ChoixLangueState();
+}
+
+class _ChoixLangueState extends State<ChoixLangue> {
+  String? _selection;
+
+  Future<void> _choisir(String code) async {
+    if (_selection != null) return;
+    setState(() => _selection = code);
+    // Laisser voir le retour visuel (bouton volt) avant de basculer
+    // vers l'accueil, sauf si les animations sont réduites.
+    if (!reduireMotion(context)) {
+      await Future<void>.delayed(const Duration(milliseconds: 380));
+    }
+    if (mounted) await Langue.choisir(code);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final entrees = Langue.disponibles.entries.toList();
     return Scaffold(
       body: SafeArea(
         child: Padding(
@@ -380,42 +582,93 @@ class ChoixLangue extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('MUSCUAPP',
-                  style: TextStyle(
-                      color: C.blanc,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w900,
-                      letterSpacing: 2)),
+              EntreeAnimee(
+                dy: -10,
+                child: const Text('MUSCUAPP',
+                    style: TextStyle(
+                        color: C.blanc,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 2)),
+              ),
+              const SizedBox(height: 10),
+              // Barre volt qui se déploie sous le wordmark.
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: 1),
+                duration: reduireMotion(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 620),
+                curve: Curves.easeOutCubic,
+                builder: (context, t, _) =>
+                    Container(width: 44 * t, height: 3, color: C.volt),
+              ),
               const Spacer(),
-              Text(tr('Choisis ta langue'),
-                  style: const TextStyle(
-                      color: C.blanc,
-                      fontSize: 40,
-                      fontWeight: FontWeight.w900,
-                      height: 1)),
+              EntreeAnimee(
+                delaiMs: 120,
+                dy: 26,
+                child: Text(tr('Choisis ta langue'),
+                    style: const TextStyle(
+                        color: C.blanc,
+                        fontSize: 40,
+                        fontWeight: FontWeight.w900,
+                        height: 1)),
+              ),
               const SizedBox(height: 8),
-              const Text('Choose your language · Elige tu idioma',
-                  style: TextStyle(color: C.gris, fontSize: 14)),
+              const EntreeAnimee(
+                delaiMs: 200,
+                child: Text('Choose your language · Elige tu idioma',
+                    style: TextStyle(color: C.gris, fontSize: 14)),
+              ),
               const SizedBox(height: 28),
-              for (final e in Langue.disponibles.entries)
+              for (var i = 0; i < entrees.length; i++)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 54,
-                    child: OutlinedButton(
-                      onPressed: () => Langue.choisir(e.key),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: C.blanc,
-                        side: const BorderSide(color: C.ligne),
-                        alignment: Alignment.centerLeft,
-                        padding: const EdgeInsets.symmetric(horizontal: 18),
-                        shape: const RoundedRectangleBorder(
-                            borderRadius: BorderRadius.all(Radius.circular(4))),
+                  child: EntreeAnimee(
+                    delaiMs: 260 + i * 70,
+                    dy: 16,
+                    child: AnimatedScale(
+                      scale: _selection == entrees[i].key ? 1.02 : 1,
+                      duration: reduireMotion(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                      curve: Curves.easeOutCubic,
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 54,
+                        child: OutlinedButton(
+                          onPressed: () => _choisir(entrees[i].key),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor:
+                                _selection == entrees[i].key ? C.noir : C.blanc,
+                            backgroundColor: _selection == entrees[i].key
+                                ? C.volt
+                                : Colors.transparent,
+                            side: BorderSide(
+                                color: _selection == entrees[i].key
+                                    ? C.volt
+                                    : C.ligne),
+                            alignment: Alignment.centerLeft,
+                            padding: const EdgeInsets.symmetric(horizontal: 18),
+                            shape: const RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.all(Radius.circular(4))),
+                          ),
+                          child: Row(children: [
+                            Expanded(
+                              child: Text(entrees[i].value,
+                                  style: const TextStyle(
+                                      fontSize: 17,
+                                      fontWeight: FontWeight.w800)),
+                            ),
+                            AnimatedOpacity(
+                              opacity: _selection == entrees[i].key ? 1 : 0,
+                              duration: const Duration(milliseconds: 200),
+                              child: const Icon(Icons.check,
+                                  size: 20, color: C.noir),
+                            ),
+                          ]),
+                        ),
                       ),
-                      child: Text(e.value,
-                          style: const TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.w800)),
                     ),
                   ),
                 ),
@@ -905,7 +1158,7 @@ class _CoquilleState extends State<Coquille> {
   Future<void> _nouvelleSeance() async {
     final creee = await Navigator.push<Seance>(
       context,
-      MaterialPageRoute(
+      RouteMuscu(
           builder: (_) => NouvelleSeance(
               onLancerSuggestion: _lancerSuggestion,
               onAjouterSuggestion: _ajouterSuggestion)),
@@ -931,7 +1184,7 @@ class _CoquilleState extends State<Coquille> {
         dureeMin: modele.dureeMin);
     final finie = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => SeanceLive(seance: seance)),
+      RouteMuscu(builder: (_) => SeanceLive(seance: seance)),
     );
     if (finie == true && mounted) setState(() => seances.insert(0, seance));
   }
@@ -957,6 +1210,7 @@ class _CoquilleState extends State<Coquille> {
     ];
     final jour = await showModalBottomSheet<int>(
       context: context,
+      sheetAnimationStyle: styleFeuille,
       backgroundColor: C.surface,
       builder: (context) => Padding(
         padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
@@ -1016,7 +1270,7 @@ class _CoquilleState extends State<Coquille> {
   Future<void> _ouvrirProgrammes() async {
     await Navigator.push(
       context,
-      MaterialPageRoute(
+      RouteMuscu(
           builder: (_) => ProgrammesPage(
                 onLancer: (suggestion) {
                   Navigator.popUntil(context, (r) => r.isFirst);
@@ -1040,7 +1294,7 @@ class _CoquilleState extends State<Coquille> {
       'samedi',
       'dimanche'
     ];
-    final ok = await showDialog<bool>(
+    final ok = await dialogueMuscu<bool>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: C.surface,
@@ -1142,7 +1396,27 @@ class _CoquilleState extends State<Coquille> {
       const Parametres(),
     ];
     return Scaffold(
-      body: SafeArea(bottom: false, child: pages[onglet]),
+      body: SafeArea(
+        bottom: false,
+        child: AnimatedSwitcher(
+          duration: reduireMotion(context)
+              ? Duration.zero
+              : const Duration(milliseconds: 300),
+          switchInCurve: Curves.easeOutCubic,
+          switchOutCurve: Curves.easeInCubic,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position:
+                  Tween<Offset>(begin: const Offset(0, 0.015), end: Offset.zero)
+                      .animate(animation),
+              child: child,
+            ),
+          ),
+          child: KeyedSubtree(
+              key: ValueKey('onglet-$onglet'), child: pages[onglet]),
+        ),
+      ),
       bottomNavigationBar: DecoratedBox(
         decoration: const BoxDecoration(
           border: Border(top: BorderSide(color: C.ligne)),
@@ -1165,8 +1439,18 @@ class _CoquilleState extends State<Coquille> {
 
   NavigationDestination _dest(IconData off, IconData on, String label, int i) {
     return NavigationDestination(
-      icon: Icon(off, color: C.grisFonce),
-      selectedIcon: Icon(on, color: C.volt),
+      icon: AnimatedScale(
+        scale: onglet == i ? 1.12 : 1,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        child: Icon(off, color: C.grisFonce),
+      ),
+      selectedIcon: AnimatedScale(
+        scale: 1.12,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        child: Icon(on, color: C.volt),
+      ),
       label: tr(label),
     );
   }
@@ -1176,7 +1460,7 @@ class _CoquilleState extends State<Coquille> {
     final seance = seanceProgramme(titre);
     final finie = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => SeanceLive(seance: seance)),
+      RouteMuscu(builder: (_) => SeanceLive(seance: seance)),
     );
     if (finie == true && mounted) setState(() => seances.insert(0, seance));
   }
@@ -1225,8 +1509,22 @@ class Accueil extends StatelessWidget {
         // Hero silhouette plein cadre, titre massif par-dessus.
         Stack(
           children: [
-            Image.asset('$_p/hero.png',
-                height: 420, width: double.infinity, fit: BoxFit.cover),
+            // Hero silhouette qui se révèle : léger dézoom + fondu.
+            ClipRect(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: 1),
+                duration: reduireMotion(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 900),
+                curve: Curves.easeOutCubic,
+                builder: (context, t, child) => Opacity(
+                  opacity: .25 + .75 * t,
+                  child: Transform.scale(scale: 1.08 - .08 * t, child: child),
+                ),
+                child: Image.asset('$_p/hero.png',
+                    height: 420, width: double.infinity, fit: BoxFit.cover),
+              ),
+            ),
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -1249,41 +1547,58 @@ class Accueil extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                      '${tr('AUJOURD’HUI')} · ${tr(joursPreferes[DateTime.now().weekday] ?? 'REPOS')}'
-                          .toUpperCase(),
-                      style: _label),
+                  EntreeAnimee(
+                    delaiMs: 180,
+                    dy: 14,
+                    child: Text(
+                        '${tr('AUJOURD’HUI')} · ${tr(joursPreferes[DateTime.now().weekday] ?? 'REPOS')}'
+                            .toUpperCase(),
+                        style: _label),
+                  ),
                   const SizedBox(height: 8),
-                  Text(
-                      tr(joursPreferes[DateTime.now().weekday] ?? 'Haut 1')
-                          .toUpperCase()
-                          .replaceAll(' ', '\n'),
-                      style: TextStyle(
-                          color: C.blanc,
-                          fontSize: 56,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: -1,
-                          height: .95)),
+                  EntreeAnimee(
+                    delaiMs: 260,
+                    dy: 30,
+                    child: Text(
+                        tr(joursPreferes[DateTime.now().weekday] ?? 'Haut 1')
+                            .toUpperCase()
+                            .replaceAll(' ', '\n'),
+                        style: TextStyle(
+                            color: C.blanc,
+                            fontSize: 56,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -1,
+                            height: .95)),
+                  ),
                   const SizedBox(height: 10),
-                  Text(tr('Ton programme Haut / Bas — 4 séances'),
-                      style: TextStyle(color: Color(0xFFD8D8D8), fontSize: 14)),
+                  EntreeAnimee(
+                    delaiMs: 360,
+                    child: Text(tr('Ton programme Haut / Bas — 4 séances'),
+                        style:
+                            TextStyle(color: Color(0xFFD8D8D8), fontSize: 14)),
+                  ),
                   const SizedBox(height: 18),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 54,
-                    child: FilledButton(
-                      onPressed: onDemarrer,
-                      style: FilledButton.styleFrom(
-                        backgroundColor: C.volt,
-                        foregroundColor: C.noir,
-                        shape: const RoundedRectangleBorder(
-                            borderRadius: BorderRadius.all(Radius.circular(4))),
-                        textStyle: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: .4),
+                  EntreeAnimee(
+                    delaiMs: 440,
+                    dy: 16,
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 54,
+                      child: FilledButton(
+                        onPressed: onDemarrer,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: C.volt,
+                          foregroundColor: C.noir,
+                          shape: const RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.all(Radius.circular(4))),
+                          textStyle: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: .4),
+                        ),
+                        child: Text(tr('COMMENCER LA SÉANCE')),
                       ),
-                      child: Text(tr('COMMENCER LA SÉANCE')),
                     ),
                   ),
                 ],
@@ -1291,49 +1606,55 @@ class Accueil extends StatelessWidget {
             ),
           ],
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-          child: SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: OutlinedButton.icon(
-              onPressed: onNouvelle,
-              icon: const Icon(Icons.add, size: 20),
-              label: Text(tr('NOUVELLE SÉANCE')),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: C.volt,
-                side: const BorderSide(color: C.volt, width: 1.4),
-                shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.all(Radius.circular(4))),
-                textStyle: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: .4),
+        EntreeAnimee(
+          delaiMs: 120,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+            child: SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: OutlinedButton.icon(
+                onPressed: onNouvelle,
+                icon: const Icon(Icons.add, size: 20),
+                label: Text(tr('NOUVELLE SÉANCE')),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: C.volt,
+                  side: const BorderSide(color: C.volt, width: 1.4),
+                  shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(4))),
+                  textStyle: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: .4),
+                ),
               ),
             ),
           ),
         ),
 
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-          child: SizedBox(
-            width: double.infinity,
-            height: 52,
-            child: FilledButton.icon(
-              key: const Key('ouvrir-programmes'),
-              onPressed: onProgrammes,
-              icon: const Icon(Icons.grid_view_rounded, size: 20),
-              label: Text(tr('PROGRAMMES · SALLE / MAISON · PPL · SPLIT')),
-              style: FilledButton.styleFrom(
-                backgroundColor: C.surface,
-                foregroundColor: C.blanc,
-                side: const BorderSide(color: C.ligne, width: 1.2),
-                shape: const RoundedRectangleBorder(
-                    borderRadius: BorderRadius.all(Radius.circular(4))),
-                textStyle: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: .3),
+        EntreeAnimee(
+          delaiMs: 190,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+            child: SizedBox(
+              width: double.infinity,
+              height: 52,
+              child: FilledButton.icon(
+                key: const Key('ouvrir-programmes'),
+                onPressed: onProgrammes,
+                icon: const Icon(Icons.grid_view_rounded, size: 20),
+                label: Text(tr('PROGRAMMES · SALLE / MAISON · PPL · SPLIT')),
+                style: FilledButton.styleFrom(
+                  backgroundColor: C.surface,
+                  foregroundColor: C.blanc,
+                  side: const BorderSide(color: C.ligne, width: 1.2),
+                  shape: const RoundedRectangleBorder(
+                      borderRadius: BorderRadius.all(Radius.circular(4))),
+                  textStyle: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: .3),
+                ),
               ),
             ),
           ),
@@ -1353,7 +1674,11 @@ class Accueil extends StatelessWidget {
             ],
           ),
         ),
-        for (final s in seances) _ligneHistorique(s),
+        for (var i = 0; i < seances.length; i++)
+          EntreeAnimee(
+              delaiMs: 60 + (i > 5 ? 5 : i) * 55,
+              dy: 14,
+              child: _ligneHistorique(seances[i])),
         // Suggestions après le programme : une séance créée/ajoutée
         // reste visible immédiatement en haut de TON PROGRAMME.
         SectionSuggestions(
@@ -1458,12 +1783,16 @@ class SectionSuggestions extends StatelessWidget {
         child: Text(tr(texteContexteSuggestions(now)),
             style: const TextStyle(color: C.gris, fontSize: 13, height: 1.4)),
       ),
-      for (final suggestion in suggestionsOrdonnees(now))
-        CarteSuggestion(
-            suggestion: suggestion,
-            badge: badgeSuggestion(suggestion, now),
-            onLancer: () => onLancer(suggestion),
-            onAjouter: () => onAjouter(suggestion)),
+      for (var i = 0; i < suggestionsOrdonnees(now).length; i++)
+        EntreeAnimee(
+          delaiMs: (i > 4 ? 4 : i) * 70,
+          dy: 20,
+          child: CarteSuggestion(
+              suggestion: suggestionsOrdonnees(now)[i],
+              badge: badgeSuggestion(suggestionsOrdonnees(now)[i], now),
+              onLancer: () => onLancer(suggestionsOrdonnees(now)[i]),
+              onAjouter: () => onAjouter(suggestionsOrdonnees(now)[i])),
+        ),
     ]);
   }
 }
@@ -1694,7 +2023,7 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
               child: OutlinedButton.icon(
                 onPressed: () => Navigator.push(
                   context,
-                  MaterialPageRoute(
+                  RouteMuscu(
                       builder: (_) => SuggestionsPage(
                           onLancer: widget.onLancerSuggestion!,
                           onAjouter: widget.onAjouterSuggestion!)),
@@ -1913,43 +2242,50 @@ class _BibliothequeState extends State<Bibliotheque> {
           ),
         ),
         const Divider(height: 1),
-        for (final e in liste)
-          InkWell(
-            onTap: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => FicheExercice(def: e))),
-            child: Container(
-              decoration: const BoxDecoration(
-                border: Border(bottom: BorderSide(color: C.ligne)),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-              child: Row(
-                children: [
-                  Image.asset(e.photo,
-                      width: 72, height: 72, fit: BoxFit.cover),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(tr(e.nom),
-                            style: const TextStyle(
-                                color: C.blanc,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700)),
-                        const SizedBox(height: 3),
-                        Text(tr('${e.categorie} · ${e.muscles}'),
-                            style:
-                                const TextStyle(color: C.gris, fontSize: 13)),
-                      ],
-                    ),
-                  ),
-                  const Icon(Icons.arrow_forward, color: C.grisFonce, size: 18),
-                ],
-              ),
-            ),
+        for (var i = 0; i < liste.length; i++)
+          EntreeAnimee(
+            key: ValueKey('exo-${liste[i].slug}'),
+            delaiMs: (i > 6 ? 6 : i) * 45,
+            dy: 14,
+            child: _ligneExercice(liste[i]),
           ),
         const SizedBox(height: 24),
       ],
+    );
+  }
+
+  Widget _ligneExercice(ExerciceDef e) {
+    return InkWell(
+      onTap: () => Navigator.push(
+          context, RouteMuscu(builder: (_) => FicheExercice(def: e))),
+      child: Container(
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: C.ligne)),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+        child: Row(
+          children: [
+            Image.asset(e.photo, width: 72, height: 72, fit: BoxFit.cover),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(tr(e.nom),
+                      style: const TextStyle(
+                          color: C.blanc,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 3),
+                  Text(tr('${e.categorie} · ${e.muscles}'),
+                      style: const TextStyle(color: C.gris, fontSize: 13)),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward, color: C.grisFonce, size: 18),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -2136,7 +2472,7 @@ class _SeanceLiveState extends State<SeanceLive> {
         .expand((e) => e.series)
         .where((x) => !x.echauffement)
         .length;
-    final ok = await showDialog<bool>(
+    final ok = await dialogueMuscu<bool>(
       context: context,
       builder: (context) => AlertDialog(
         backgroundColor: C.surface,
@@ -2205,7 +2541,11 @@ class _SeanceLiveState extends State<SeanceLive> {
       body: ListView(
         padding: const EdgeInsets.only(bottom: 110),
         children: [
-          for (final ex in widget.seance.exercices) _blocExercice(ex),
+          for (var i = 0; i < widget.seance.exercices.length; i++)
+            EntreeAnimee(
+                delaiMs: (i > 4 ? 4 : i) * 60,
+                dy: 16,
+                child: _blocExercice(widget.seance.exercices[i])),
         ],
       ),
       // Repos : barre de presets. Dès qu'on lance (défaut/preset/perso
@@ -2464,7 +2804,7 @@ class Calendrier extends StatelessWidget {
           child: OutlinedButton.icon(
             onPressed: () => Navigator.push(
               context,
-              MaterialPageRoute(
+              RouteMuscu(
                   builder: (_) => SuggestionsPage(
                       onLancer: onLancerSuggestion,
                       onAjouter: onAjouterSuggestion)),

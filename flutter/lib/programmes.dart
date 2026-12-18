@@ -615,18 +615,23 @@ class _ProgrammesPageState extends State<ProgrammesPage> {
                     'Touche TOUT pour réinitialiser.'),
                 style: TextStyle(color: C.gris, fontSize: 14, height: 1.45)),
           ),
-        for (final pack in liste)
-          _CartePack(
-            pack: pack,
-            onTap: () => Navigator.push(
-              context,
-              MaterialPageRoute(
-                  builder: (_) => DetailPack(
-                        pack: pack,
-                        onLancer: widget.onLancer,
-                        onAjouter: widget.onAjouter,
-                        onAdopter: widget.onAdopter,
-                      )),
+        for (var i = 0; i < liste.length; i++)
+          EntreeAnimee(
+            key: ValueKey('pack-anim-${liste[i].id}'),
+            delaiMs: (i > 5 ? 5 : i) * 60,
+            dy: 18,
+            child: _CartePack(
+              pack: liste[i],
+              onTap: () => Navigator.push(
+                context,
+                RouteMuscu(
+                    builder: (_) => DetailPack(
+                          pack: liste[i],
+                          onLancer: widget.onLancer,
+                          onAjouter: widget.onAjouter,
+                          onAdopter: widget.onAdopter,
+                        )),
+              ),
             ),
           ),
         const SizedBox(height: 28),
