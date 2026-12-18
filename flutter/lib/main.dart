@@ -60,13 +60,18 @@ class ReglagesRepos {
 /// visible et la bulle flottante s'affiche dans l'app.
 class TimerRepos {
   static final fin = ValueNotifier<DateTime?>(null);
+  static final enPause = ValueNotifier<bool>(false);
+  static int _restantPause = 0;
   static int total = 90;
   static Timer? _tick;
   static final _notifs = FlutterLocalNotificationsPlugin();
   static bool _init = false;
-  static int get restant => fin.value == null
-      ? 0
-      : math.max(0, fin.value!.difference(DateTime.now()).inSeconds);
+  static int get restant => enPause.value
+      ? _restantPause
+      : fin.value == null
+          ? 0
+          : math.max(0, fin.value!.difference(DateTime.now()).inSeconds);
+  static bool get actif => fin.value != null || enPause.value;
   static Future<void> _initNotifs() async {
     if (_init) return;
     _init = true;
@@ -79,8 +84,11 @@ class TimerRepos {
           ?.requestNotificationsPermission();
     } catch (_) {}
   }
+  /// Lance le repos : la bulle flottante apparaît automatiquement,
+  /// sans bouton « Bulle » séparé (demande d'Arsene, 2026-12-18).
   static Future<void> lancer(int secondes) async {
     total = secondes;
+    enPause.value = false;
     fin.value = DateTime.now().add(Duration(seconds: secondes));
     _tick?.cancel();
     _tick = Timer.periodic(const Duration(milliseconds: 250), (_) async {
@@ -113,39 +121,131 @@ class TimerRepos {
   }
   static Future<void> arreter() async {
     _tick?.cancel();
+    enPause.value = false;
     fin.value = null;
     try { await _notifs.cancel(1); } catch (_) {}
   }
+  static Future<void> pause() async {
+    if (fin.value == null || enPause.value) return;
+    _restantPause = restant;
+    _tick?.cancel();
+    enPause.value = true;
+    fin.value = null;
+    try { await _notifs.cancel(1); } catch (_) {}
+  }
+  static Future<void> reprendre() async {
+    if (!enPause.value) return;
+    final r = _restantPause;
+    enPause.value = false;
+    await lancer(r);
+  }
 }
 
-/// Bulle flottante dans l'app : mini-chrono visible hors écran séance.
+/// Clé navigateur : permet à la bulle (au-dessus des écrans) d'ouvrir
+/// son panneau de contrôle.
+final navigateurMuscu = GlobalKey<NavigatorState>();
+
+/// Bulle flottante automatique : dès qu'un repos est lancé (bouton
+/// défaut/preset/perso ou série terminée), le chrono passe en bulle,
+/// sans bouton « Bulle » séparé. Tap = panneau pause/+30/arrêt.
 class BulleRepos extends StatelessWidget {
   const BulleRepos({super.key, required this.child});
   final Widget child;
+
+  void _ouvrirControles() {
+    final ctx = navigateurMuscu.currentContext;
+    if (ctx == null) return;
+    showModalBottomSheet<void>(
+      context: ctx,
+      backgroundColor: C.surface,
+      builder: (context) => ValueListenableBuilder<DateTime?>(
+        valueListenable: TimerRepos.fin,
+        builder: (context, fin, _) => ValueListenableBuilder<bool>(
+          valueListenable: TimerRepos.enPause,
+          builder: (context, pause, _) => Padding(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('REPOS', style: _label),
+              const SizedBox(height: 8),
+              Text(fmtDuree(TimerRepos.restant),
+                  style: const TextStyle(color: C.blanc, fontSize: 64,
+                      fontWeight: FontWeight.w900, height: 1,
+                      fontFeatures: [FontFeature.tabularFigures()])),
+              const SizedBox(height: 20),
+              Row(children: [
+                Expanded(child: OutlinedButton(
+                  onPressed: () =>
+                      pause ? TimerRepos.reprendre() : TimerRepos.pause(),
+                  child: Text(pause ? 'REPRENDRE' : 'PAUSE'),
+                )),
+                const SizedBox(width: 8),
+                Expanded(child: OutlinedButton(
+                  onPressed: () =>
+                      TimerRepos.lancer(TimerRepos.restant + 30),
+                  child: const Text('+30 s'),
+                )),
+                const SizedBox(width: 8),
+                Expanded(child: FilledButton(
+                  style: FilledButton.styleFrom(
+                      backgroundColor: C.volt, foregroundColor: C.noir),
+                  onPressed: () {
+                    TimerRepos.arreter();
+                    Navigator.pop(context);
+                  },
+                  child: const Text('ARRÊTER',
+                      style: TextStyle(fontWeight: FontWeight.w900)),
+                )),
+              ]),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ValueListenableBuilder<DateTime?>(
       valueListenable: TimerRepos.fin,
-      builder: (context, fin, _) => Stack(children: [
-        child,
-        if (fin != null && TimerRepos.restant > 0)
-          Positioned(
-            right: 16, bottom: 96,
-            child: GestureDetector(
-              onTap: () => TimerRepos.arreter(),
-              child: Container(
-                width: 72, height: 72,
-                decoration: const BoxDecoration(
-                    color: C.volt, shape: BoxShape.circle),
-                alignment: Alignment.center,
-                child: Text(fmtDuree(TimerRepos.restant),
-                    style: const TextStyle(color: C.noir, fontSize: 19,
-                        fontWeight: FontWeight.w900,
-                        fontFeatures: [FontFeature.tabularFigures()])),
+      builder: (context, fin, _) => ValueListenableBuilder<bool>(
+        valueListenable: TimerRepos.enPause,
+        builder: (context, pause, _) => Stack(children: [
+          child,
+          if (TimerRepos.actif && TimerRepos.restant > 0)
+            Positioned(
+              right: 16, bottom: 110,
+              child: GestureDetector(
+                onTap: _ouvrirControles,
+                child: SizedBox(
+                  width: 76, height: 76,
+                  child: Stack(alignment: Alignment.center, children: [
+                    SizedBox.expand(child: CircularProgressIndicator(
+                      value: TimerRepos.total == 0
+                          ? 0
+                          : TimerRepos.restant / TimerRepos.total,
+                      strokeWidth: 5,
+                      color: C.volt,
+                      backgroundColor: C.ligne,
+                    )),
+                    Container(
+                      width: 62, height: 62,
+                      decoration: const BoxDecoration(
+                          color: C.noir, shape: BoxShape.circle),
+                      alignment: Alignment.center,
+                      child: Text(
+                          pause ? '❚❚' : fmtDuree(TimerRepos.restant),
+                          style: const TextStyle(color: C.blanc,
+                              fontSize: 18, fontWeight: FontWeight.w900,
+                              fontFeatures: [
+                                FontFeature.tabularFigures()
+                              ])),
+                    ),
+                  ]),
+                ),
               ),
             ),
-          ),
-      ]),
+        ]),
+      ),
     );
   }
 }
@@ -191,6 +291,7 @@ class MuscuApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
+      navigatorKey: navigateurMuscu,
       title: 'MuscuApp',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
@@ -874,6 +975,52 @@ class _SeanceLiveState extends State<SeanceLive> {
     setState(() {});
   }
 
+  /// Terminer la séance demande toujours confirmation (Arsene,
+  /// 2026-12-18) : résumé durée/exercices/séries, annuler ne perd rien.
+  Future<void> _confirmerTerminer() async {
+    final exos = widget.seance.exercices.length;
+    final seriesFaites = widget.seance.exercices
+        .expand((e) => e.series)
+        .where((x) => x.faite && !x.echauffement)
+        .length;
+    final seriesTotal = widget.seance.exercices
+        .expand((e) => e.series)
+        .where((x) => !x.echauffement)
+        .length;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: C.surface,
+        title: const Text('Terminer la séance ?',
+            style: TextStyle(color: C.blanc, fontWeight: FontWeight.w800)),
+        content: Text(
+            '${widget.seance.titre} · $_duree\n'
+            '$exos exercices · $seriesFaites/$seriesTotal séries faites\n\n'
+            'La séance sera enregistrée. Tu peux aussi annuler et '
+            'continuer sans rien perdre.',
+            style: const TextStyle(color: C.gris, height: 1.45)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('ANNULER',
+                style: TextStyle(color: C.gris, fontWeight: FontWeight.w800)),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(
+                backgroundColor: C.volt, foregroundColor: C.noir),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('TERMINER ET ENREGISTRER',
+                style: TextStyle(fontWeight: FontWeight.w900)),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      await TimerRepos.arreter();
+      if (mounted) Navigator.pop(context, true);
+    }
+  }
+
   @override
   void dispose() {
     _timer?.cancel();
@@ -883,7 +1030,6 @@ class _SeanceLiveState extends State<SeanceLive> {
 
   @override
   Widget build(BuildContext context) {
-    final restant = reposRestant;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.seance.titre.toUpperCase(),
@@ -898,7 +1044,7 @@ class _SeanceLiveState extends State<SeanceLive> {
                     fontFeatures: [FontFeature.tabularFigures()])),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: _confirmerTerminer,
             child: const Text('TERMINER',
                 style: TextStyle(
                     color: C.volt,
@@ -913,55 +1059,10 @@ class _SeanceLiveState extends State<SeanceLive> {
           for (final ex in widget.seance.exercices) _blocExercice(ex),
         ],
       ),
-      // Timer de repos : barre pleine largeur, gros chiffres, lisible en salle.
-      bottomSheet: Container(
-              color: C.noir,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                _barrePresets(),
-                if (restant > 0) Container(
-              color: C.volt,
-              padding: const EdgeInsets.fromLTRB(20, 14, 12, 22),
-              child: Row(
-                children: [
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text('REPOS',
-                          style: TextStyle(
-                              color: C.noir,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 1.6)),
-                      Text(
-                          '${restant ~/ 60}:${(restant % 60).toString().padLeft(2, '0')}',
-                          style: const TextStyle(
-                              color: C.noir,
-                              fontSize: 44,
-                              fontWeight: FontWeight.w900,
-                              height: 1,
-                              fontFeatures: [FontFeature.tabularFigures()])),
-                    ],
-                  ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () =>
-                        _lancerRepos(reposRestant + 30),
-                    child: const Text('+30 s',
-                        style: TextStyle(
-                            color: C.noir, fontWeight: FontWeight.w800)),
-                  ),
-                  TextButton(
-                    onPressed: () { TimerRepos.arreter(); setState(() => _finRepos = null); },
-                    child: const Text('PASSER',
-                        style: TextStyle(
-                            color: C.noir, fontWeight: FontWeight.w800)),
-                  ),
-                ],
-              ),
-            ),
-              ]),
-            ),
+      // Repos : barre de presets. Dès qu'on lance (défaut/preset/perso
+      // ou série terminée), le chrono passe automatiquement en bulle
+      // flottante — pas de bouton « Bulle » séparé.
+      bottomSheet: Container(color: C.noir, child: _barrePresets()),
     );
   }
 
@@ -1359,10 +1460,11 @@ class _ParametresState extends State<Parametres> {
         const Padding(
           padding: EdgeInsets.fromLTRB(20, 18, 20, 0),
           child: Text(
-              'En arrière-plan sur Android, le repos reste visible en '
-              'notification avec compte à rebours, et la bulle flottante '
-              's\'affiche dans l\'app. Autorise les notifications quand '
-              'l\'app le demande.',
+              'Dès que tu lances un repos, le chrono passe '
+              'automatiquement en bulle flottante. En arrière-plan sur '
+              'Android, il reste visible en notification avec compte à '
+              'rebours. Autorise les notifications quand l\'app le '
+              'demande.',
               style: TextStyle(color: C.gris, fontSize: 13, height: 1.45)),
         ),
       ],
