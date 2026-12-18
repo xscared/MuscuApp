@@ -187,4 +187,22 @@ void main() {
     expect(find.text('ADOPTER CE PACK'), findsOneWidget);
     expect(find.text('LANCER'), findsWidgets);
   });
+
+  testWidgets('langue: EN puis ES traduisent navigation et accueil',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(() => Langue.code.value = 'fr');
+    Langue.code.value = 'en';
+    await tester.pumpWidget(const MuscuApp());
+    await tester.pumpAndSettle();
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Exercises'), findsOneWidget);
+    expect(find.text('NEW WORKOUT'), findsOneWidget);
+    Langue.code.value = 'es';
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('Inicio'), findsOneWidget);
+    expect(find.text('Ejercicios'), findsOneWidget);
+    expect(find.text('NUEVA SESIÓN'), findsOneWidget);
+  });
 }

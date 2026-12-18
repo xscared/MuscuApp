@@ -481,7 +481,7 @@ class _ProgrammesPageState extends State<ProgrammesPage> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
           padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
-          child: Text(titre, style: _label)),
+          child: Text(tr(titre), style: _label)),
       SizedBox(
         height: 40,
         child: ListView(
@@ -493,7 +493,7 @@ class _ProgrammesPageState extends State<ProgrammesPage> {
                 padding: const EdgeInsets.only(right: 8),
                 child: ChoiceChip(
                   key: Key('filtre-$titre-$label'),
-                  label: Text(label),
+                  label: Text(tr(label)),
                   selected: valeur == v,
                   onSelected: (_) => setState(() => onChoix(v)),
                   backgroundColor: C.surface,
@@ -518,7 +518,7 @@ class _ProgrammesPageState extends State<ProgrammesPage> {
     final liste = filtres;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('PROGRAMMES',
+        title: Text(tr('PROGRAMMES'),
             style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5)),
         actions: [
           TextButton(
@@ -529,15 +529,15 @@ class _ProgrammesPageState extends State<ProgrammesPage> {
               type = null;
               niveau = null;
             }),
-            child: const Text('TOUT',
+            child: Text(tr('TOUT'),
                 style: TextStyle(color: C.volt, fontWeight: FontWeight.w900)),
           ),
         ],
       ),
       body: ListView(children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(20, 16, 20, 0),
-          child: Text('PACKS COMPLETS HEBDOMADAIRES',
+          child: Text(tr('PACKS COMPLETS HEBDOMADAIRES'),
               style: TextStyle(
                   color: C.blanc, fontSize: 24, fontWeight: FontWeight.w900)),
         ),
@@ -658,7 +658,7 @@ class _CartePack extends StatelessWidget {
           Expanded(
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(pack.titre.toUpperCase(),
+              Text(tr(pack.titre).toUpperCase(),
                   style: const TextStyle(
                       color: C.blanc,
                       fontSize: 17,
@@ -674,7 +674,7 @@ class _CartePack extends StatelessWidget {
                       fontWeight: FontWeight.w800,
                       letterSpacing: .8)),
               const SizedBox(height: 5),
-              Text('${pack.description} Niveau : ${pack.niveau}.',
+              Text(tr('${pack.description} Niveau : ${pack.niveau}.'),
                   style: const TextStyle(
                       color: C.gris, fontSize: 13, height: 1.4)),
             ]),
@@ -711,7 +711,7 @@ class DetailPack extends StatelessWidget {
     ];
     return Scaffold(
       appBar: AppBar(
-        title: Text(pack.titre.toUpperCase(),
+        title: Text(tr(pack.titre).toUpperCase(),
             style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16)),
       ),
       body: ListView(
@@ -730,7 +730,7 @@ class DetailPack extends StatelessWidget {
                   fontWeight: FontWeight.w800,
                   letterSpacing: .8)),
           const SizedBox(height: 8),
-          Text(pack.description,
+          Text(tr(pack.description),
               style:
                   const TextStyle(color: C.gris, fontSize: 15, height: 1.45)),
           const SizedBox(height: 18),
@@ -747,10 +747,10 @@ class DetailPack extends StatelessWidget {
                 textStyle:
                     const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
               ),
-              child: const Text('ADOPTER CE PACK'),
+              child: Text(tr('ADOPTER CE PACK')),
             ),
           ),
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 8),
             child: Text(
                 'Confirmation demandée. Ton programme perso Haut / Bas '
@@ -758,19 +758,19 @@ class DetailPack extends StatelessWidget {
                 style: TextStyle(color: C.gris, fontSize: 12, height: 1.4)),
           ),
           const SizedBox(height: 24),
-          const Text('SEMAINE TYPE', style: _label),
+          Text(tr('SEMAINE TYPE'), style: _label),
           for (var jour = 1; jour <= 7; jour++) ...[
             const SizedBox(height: 14),
-            Text(jours[jour - 1],
+            Text(tr(jours[jour - 1]),
                 style: const TextStyle(
                     color: C.blanc,
                     fontSize: 15,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 1)),
             if (pack.seances.where((x) => x.jour == jour).isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.only(top: 4),
-                child: Text('Repos',
+                child: Text(tr('Repos'),
                     style: TextStyle(color: C.grisFonce, fontSize: 14)),
               ),
             for (final sp in pack.seances.where((x) => x.jour == jour))
@@ -793,7 +793,7 @@ class DetailPack extends StatelessWidget {
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(sp.seance.titre.toUpperCase(),
+                                Text(tr(sp.seance.titre).toUpperCase(),
                                     style: const TextStyle(
                                         color: C.blanc,
                                         fontSize: 17,
@@ -805,7 +805,7 @@ class DetailPack extends StatelessWidget {
                                         color: C.volt,
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700)),
-                                Text(sp.seance.muscles,
+                                Text(tr(sp.seance.muscles),
                                     style: const TextStyle(
                                         color: C.gris, fontSize: 13)),
                               ]),
@@ -817,7 +817,7 @@ class DetailPack extends StatelessWidget {
                           padding: const EdgeInsets.only(bottom: 4),
                           child: Row(children: [
                             Expanded(
-                                child: Text(parSlug(e.slug).nom,
+                                child: Text(tr(parSlug(e.slug).nom),
                                     style: const TextStyle(
                                         color: C.blanc, fontSize: 14))),
                             Text(e.prescription,
@@ -844,7 +844,7 @@ class DetailPack extends StatelessWidget {
                                 textStyle: const TextStyle(
                                     fontWeight: FontWeight.w900),
                               ),
-                              child: const Text('LANCER'),
+                              child: Text(tr('LANCER')),
                             ),
                           ),
                         ),
@@ -863,7 +863,7 @@ class DetailPack extends StatelessWidget {
                                 textStyle: const TextStyle(
                                     fontSize: 12, fontWeight: FontWeight.w800),
                               ),
-                              child: const Text('AJOUTER CETTE SÉANCE',
+                              child: Text(tr('AJOUTER CETTE SÉANCE'),
                                   textAlign: TextAlign.center),
                             ),
                           ),
