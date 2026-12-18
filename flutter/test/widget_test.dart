@@ -240,10 +240,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('ajoutée le LUN'), findsOneWidget);
     final sp = await SharedPreferences.getInstance();
-    final brut = sp.getString('seances_perso') ?? '';
+    final brut = sp.getString('etat_v1') ?? '';
     expect(brut, contains('Express maison'));
     expect(brut, contains('pushup'));
-    expect(brut, contains('"dureeMin":25'));
+    expect(brut, contains('"dureeMin": 25'));
   });
 
   test('packs: bibliothèque filtrable salle/maison, durées, types', () {

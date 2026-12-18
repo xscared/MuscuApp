@@ -71,3 +71,16 @@ l'archive assets fournie, la dézipper dans `flutter/`, puis
 - Boutons presets pendant la séance (1:00, 2:00, 3:00 d'origine) + bouton Perso (durée libre).
 - Chaque preset est modifiable dans Réglages (ex. 1:00 → 0:30) ; réglages persistés (shared_preferences).
 - Android : notification persistante avec compte à rebours en arrière-plan + vibration à la fin ; bulle flottante dans l'app. Autoriser les notifications à la première demande. La bulle système par-dessus les autres applis demande la permission Android « afficher par-dessus les autres applis ».
+
+## Release 0.1.0-alpha + import/export JSON (18/12/2026)
+- APK téléchargeable : GitHub Release `v0.1.0-alpha`, buildée par
+  `.github/workflows/release-apk.yml` à chaque push sur
+  `migration/flutter` (silhouettes/vidéos/icône régénérés en CI,
+  aucun poids personnel embarqué, signature debug alpha).
+- Réglages → **Exporter mes programmes** : JSON partageable
+  (`muscuappFormat: 1`, squelette compatible backup v2 + slugs).
+- Réglages → **Importer un programme** : backup ancienne app
+  `version: 2` accepté tel quel (alias d'exercices, échauffements,
+  jours préférés, lb→kg), aperçu puis Remplacer/Ajouter.
+  État complet persisté en local (`etat_v1`).
+- Vidéos silhouette lues en boucle sur les fiches (`video_player`).

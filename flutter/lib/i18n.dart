@@ -217,6 +217,15 @@ String? _traduireDynamique(String fr, String l) {
       'it': 'LONTANO DA $a',
     });
   }
+  m = RegExp(r'^(\d+) séances importées\.$').firstMatch(fr);
+  if (m != null) {
+    return pick({
+      'en': '${m.group(1)} workouts imported.',
+      'es': '${m.group(1)} sesiones importadas.',
+      'de': '${m.group(1)} Trainings importiert.',
+      'it': '${m.group(1)} allenamenti importati.',
+    });
+  }
   // Ajout suggestion / adoption pack
   m = RegExp(r'^AJOUTER « (.+) »$').firstMatch(fr);
   if (m != null) {
@@ -966,4 +975,37 @@ final _traductions = <String, Map<String, String>>{
   '4 j': _t('4 d', '4 días', '4 Tage', '4 gg'),
   '5 j': _t('5 d', '5 días', '5 Tage', '5 gg'),
   '6 j': _t('6 d', '6 días', '6 Tage', '6 gg'),
+
+  // Import / export JSON (release 0.1.0)
+  'MES PROGRAMMES (JSON)': _t('MY PROGRAMS (JSON)', 'MIS PROGRAMAS (JSON)',
+      'MEINE PROGRAMME (JSON)', 'I MIEI PROGRAMMI (JSON)'),
+  'Exporter mes programmes': _t('Export my programs', 'Exportar mis programas',
+      'Meine Programme exportieren', 'Esporta i miei programmi'),
+  'Fichier .json partageable : séances, exercices, séries, charges, jours.': _t(
+      'Shareable .json file: workouts, exercises, sets, weights, days.',
+      'Archivo .json compartible: sesiones, ejercicios, series, cargas, días.',
+      'Teilbare .json-Datei: Trainings, Übungen, Sätze, Gewichte, Tage.',
+      'File .json condivisibile: allenamenti, esercizi, serie, carichi, giorni.'),
+  'Importer un programme': _t('Import a program', 'Importar un programa',
+      'Programm importieren', 'Importa un programma'),
+  'Backup de l’ancienne app (v2) ou export MuscuApp .json. Aperçu avant confirmation.': _t(
+      'Old app backup (v2) or MuscuApp .json export. Preview before confirming.',
+      'Copia de la app antigua (v2) o exportación MuscuApp .json. Vista previa antes de confirmar.',
+      'Backup der alten App (v2) oder MuscuApp-.json-Export. Vorschau vor der Bestätigung.',
+      'Backup della vecchia app (v2) o export MuscuApp .json. Anteprima prima della conferma.'),
+  'Import impossible': _t('Import failed', 'Importación imposible',
+      'Import nicht möglich', 'Importazione non riuscita'),
+  'COMPRIS': _t('GOT IT', 'ENTENDIDO', 'VERSTANDEN', 'CAPITO'),
+  'Importer ce programme ?': _t(
+      'Import this program?',
+      '¿Importar este programa?',
+      'Dieses Programm importieren?',
+      'Importare questo programma?'),
+  'Remplacer écrase ton programme actuel. Ajouter le conserve et met les séances importées en plus.': _t(
+      'Replace overwrites your current program. Add keeps it and puts the imported workouts on top.',
+      'Reemplazar sobrescribe tu programa actual. Añadir lo conserva y agrega las sesiones importadas.',
+      'Ersetzen überschreibt dein aktuelles Programm. Hinzufügen behält es und ergänzt die importierten Trainings.',
+      'Sostituisci sovrascrive il programma attuale. Aggiungi lo conserva e aggiunge gli allenamenti importati.'),
+  'AJOUTER': _t('ADD', 'AÑADIR', 'HINZUFÜGEN', 'AGGIUNGI'),
+  'REMPLACER': _t('REPLACE', 'REEMPLAZAR', 'ERSETZEN', 'SOSTITUISCI'),
 };

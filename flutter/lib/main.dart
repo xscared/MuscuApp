@@ -5,9 +5,13 @@ import 'package:flutter/services.dart' show rootBundle, HapticFeedback;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:video_player/video_player.dart';
 
 part 'programmes.dart';
 part 'i18n.dart';
+part 'sauvegarde.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -796,8 +800,8 @@ const programme = <String, List<String>>{
   'Bas 2': ['leg-press', 'leg-extension', 'leg-curl', 'cable-crunch', 'shrug'],
 };
 
-/// Jour ISO (1=lundi) -> séance préférée.
-const joursPreferes = <int, String>{
+/// Jour ISO (1=lundi) -> séance préférée. Modifiable par import JSON.
+var joursPreferes = <int, String>{
   2: 'Haut 1',
   3: 'Bas 1',
   5: 'Haut 2',
@@ -1114,74 +1118,86 @@ class _CoquilleState extends State<Coquille> {
   @override
   void initState() {
     super.initState();
-    _chargerProgrammePerso();
-    _chargerSeancesPerso();
+    _chargerEtat();
   }
 
-  /// Séances créées par Arsene, persistées en local.
-  Future<void> _chargerSeancesPerso() async {
+  /// État complet persisté (toutes les séances, poids inclus, +
+  /// jours préférés) : import JSON et séances créées/adoptées
+  /// survivent au redémarrage. Données uniquement sur l'appareil.
+  Future<void> _chargerEtat() async {
     final sp = await SharedPreferences.getInstance();
-    final brut = sp.getString('seances_perso');
-    if (brut == null) return;
-    try {
-      final liste = (jsonDecode(brut) as List).cast<Map<String, dynamic>>();
-      if (!mounted) return;
-      setState(() => seances.addAll([
-            for (final m in liste)
-              Seance(
-                m['titre'] as String,
-                DateTime.parse(m['date'] as String),
-                [
-                  for (final e in m['exercices'] as List)
-                    if (e is String)
-                      ExerciceSeance(parSlug(e))
-                    else
-                      ExerciceSeance(
-                        parSlug((e as Map<String, dynamic>)['slug'] as String),
-                        series: [
-                          for (final x in (e['series'] as List? ?? const [])
-                              .cast<Map<String, dynamic>>())
-                            Serie(
-                              reps: (x['reps'] as num).toInt(),
-                              poids: (x['poids'] as num).toDouble(),
-                              echauffement: x['echauffement'] == true,
-                            ),
-                        ],
-                      ),
-                ],
-                dureeMin: (m['dureeMin'] as num?)?.toInt() ?? 55,
-              ),
-          ]));
-    } catch (_) {}
+    final brut = sp.getString('etat_v1');
+    if (brut != null) {
+      try {
+        final r = analyserSauvegarde(brut);
+        if (!mounted) return;
+        setState(() {
+          seances
+            ..clear()
+            ..addAll(r.seances);
+          if (r.jours.isNotEmpty) joursPreferes = r.jours;
+        });
+        return;
+      } catch (_) {}
+    }
+    // Premier lancement : structure Haut/Bas + poids perso local si
+    // le fichier est présent (jamais dans l'APK de release).
+    await _chargerProgrammePerso();
+    final ancien = sp.getString('seances_perso');
+    if (ancien != null) {
+      try {
+        final liste = (jsonDecode(ancien) as List).cast<Map<String, dynamic>>();
+        if (!mounted) return;
+        setState(() => seances.addAll([
+              for (final m in liste)
+                Seance(
+                  m['titre'] as String,
+                  DateTime.parse(m['date'] as String),
+                  [
+                    for (final e in m['exercices'] as List)
+                      if (e is String)
+                        ExerciceSeance(parSlug(e))
+                      else
+                        ExerciceSeance(
+                          parSlug(
+                              (e as Map<String, dynamic>)['slug'] as String),
+                          series: [
+                            for (final x in (e['series'] as List? ?? const [])
+                                .cast<Map<String, dynamic>>())
+                              Serie(
+                                reps: (x['reps'] as num).toInt(),
+                                poids: (x['poids'] as num).toDouble(),
+                                echauffement: x['echauffement'] == true,
+                              ),
+                          ],
+                        ),
+                  ],
+                  dureeMin: (m['dureeMin'] as num?)?.toInt() ?? 55,
+                ),
+            ]));
+      } catch (_) {}
+    }
   }
 
   Future<void> _sauverSeancesPerso() async {
     final sp = await SharedPreferences.getInstance();
-    final perso = seances.where((x) => !programme.containsKey(x.titre));
-    await sp.setString(
-        'seances_perso',
-        jsonEncode([
-          for (final x in perso)
-            {
-              'titre': x.titre,
-              'date': x.date.toIso8601String(),
-              'dureeMin': x.dureeMin,
-              'exercices': [
-                for (final e in x.exercices)
-                  {
-                    'slug': e.def.slug,
-                    'series': [
-                      for (final serie in e.series)
-                        {
-                          'reps': serie.reps,
-                          'poids': serie.poids,
-                          'echauffement': serie.echauffement,
-                        },
-                    ],
-                  },
-              ],
-            }
-        ]));
+    await sp.setString('etat_v1', exporterSauvegarde(seances, joursPreferes));
+  }
+
+  /// Applique un import confirmé : remplacement total ou ajout.
+  Future<void> _appliquerImport(ResultatImport r, bool remplacer) async {
+    setState(() {
+      if (remplacer) {
+        seances
+          ..clear()
+          ..addAll(r.seances);
+        if (r.jours.isNotEmpty) joursPreferes = r.jours;
+      } else {
+        seances.insertAll(0, r.seances);
+        joursPreferes = {...joursPreferes, ...r.jours};
+      }
+    });
+    await _sauverSeancesPerso();
   }
 
   /// Bouton « + Nouvelle séance » : création libre ou depuis un modèle.
@@ -1561,7 +1577,11 @@ class _CoquilleState extends State<Coquille> {
   Future<void> _ouvrirReglages() async {
     await Navigator.push(
       context,
-      RouteMuscu(builder: (_) => const Parametres()),
+      RouteMuscu(
+          builder: (_) => Parametres(
+                onExporter: () => exporterSauvegarde(seances, joursPreferes),
+                onImporter: _appliquerImport,
+              )),
     );
     if (mounted) setState(() {});
   }
@@ -2545,21 +2565,8 @@ class FicheExercice extends StatelessWidget {
                 const SizedBox(height: 28),
                 Text(tr('DÉMONSTRATION'), style: _label),
                 const SizedBox(height: 10),
-                // Vidéo silhouette du mouvement (assets/videos/) :
-                // brancher video_player sur def.videoUrl pour la lecture.
-                AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Image.asset(def.photo, fit: BoxFit.cover),
-                      ColoredBox(color: Colors.black.withValues(alpha: .45)),
-                      const Center(
-                        child: Icon(Icons.play_arrow, color: C.volt, size: 56),
-                      ),
-                    ],
-                  ),
-                ),
+                // Vidéo silhouette du mouvement, en boucle, muette.
+                VideoSilhouette(def: def),
                 const SizedBox(height: 28),
                 Text(tr('EXÉCUTION'), style: _label),
                 const SizedBox(height: 12),
@@ -2595,6 +2602,62 @@ class FicheExercice extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// Lecture en boucle de la vidéo silhouette d'un exercice.
+/// Silhouette de repli si la vidéo est absente (binaires non dézippés).
+class VideoSilhouette extends StatefulWidget {
+  const VideoSilhouette({super.key, required this.def});
+  final ExerciceDef def;
+  @override
+  State<VideoSilhouette> createState() => _VideoSilhouetteState();
+}
+
+class _VideoSilhouetteState extends State<VideoSilhouette> {
+  VideoPlayerController? _ctrl;
+  bool _echec = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final c = VideoPlayerController.asset(widget.def.videoUrl);
+    _ctrl = c;
+    c.initialize().then((_) async {
+      if (!mounted) return;
+      await c.setLooping(true);
+      await c.setVolume(0);
+      await c.play();
+      if (mounted) setState(() {});
+    }).catchError((_) {
+      if (mounted) setState(() => _echec = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _ctrl?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = _ctrl;
+    return AspectRatio(
+      aspectRatio: 16 / 9,
+      child: (_echec || c == null || !c.value.isInitialized)
+          ? Stack(fit: StackFit.expand, children: [
+              Image.asset(widget.def.photo, fit: BoxFit.cover),
+              const ColoredBox(color: Color(0x66000000)),
+              const Center(
+                  child: Icon(Icons.play_arrow, color: C.volt, size: 56)),
+            ])
+          : GestureDetector(
+              onTap: () =>
+                  setState(() => c.value.isPlaying ? c.pause() : c.play()),
+              child: VideoPlayer(c),
+            ),
+    );
+  }
 }
 
 // ---------- Séance en direct : un instrument, pas une affiche ----------
@@ -3171,7 +3234,9 @@ class Stats extends StatelessWidget {
 
 // ---------- Réglages (page depuis l'engrenage en haut) ----------
 class Parametres extends StatefulWidget {
-  const Parametres({super.key});
+  const Parametres({super.key, this.onExporter, this.onImporter});
+  final String Function()? onExporter;
+  final Future<void> Function(ResultatImport, bool remplacer)? onImporter;
   @override
   State<Parametres> createState() => _ParametresState();
 }
@@ -3256,6 +3321,119 @@ class _ParametresState extends State<Parametres> {
     if (mounted) setState(() {});
   }
 
+  Future<void> _exporter() async {
+    final json = widget.onExporter?.call();
+    if (json == null) return;
+    final nom =
+        'muscuapp-export-${DateTime.now().toIso8601String().substring(0, 10)}.json';
+    await Share.shareXFiles(
+      [
+        XFile.fromData(utf8.encode(json),
+            name: nom, mimeType: 'application/json')
+      ],
+      subject: nom,
+    );
+  }
+
+  Future<void> _importer() async {
+    final choix = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+      withData: true,
+    );
+    final fichier = choix?.files.singleOrNull;
+    if (fichier == null || !mounted) return;
+    ResultatImport resultat;
+    try {
+      final octets = fichier.bytes;
+      if (octets == null) {
+        throw const FormatException('Fichier illisible sur cet appareil.');
+      }
+      resultat = analyserSauvegarde(utf8.decode(octets));
+    } on FormatException catch (e) {
+      if (!mounted) return;
+      await dialogueMuscu<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: C.surface,
+          title: Text(tr('Import impossible'),
+              style:
+                  const TextStyle(color: C.blanc, fontWeight: FontWeight.w900)),
+          content: Text(e.message,
+              style: const TextStyle(color: C.gris, height: 1.45)),
+          actions: [
+            FilledButton(
+                onPressed: () => Navigator.pop(context),
+                style: FilledButton.styleFrom(
+                    backgroundColor: C.volt, foregroundColor: C.noir),
+                child: Text(tr('COMPRIS'),
+                    style: const TextStyle(fontWeight: FontWeight.w900))),
+          ],
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
+    const joursLongs = [
+      'lundi',
+      'mardi',
+      'mercredi',
+      'jeudi',
+      'vendredi',
+      'samedi',
+      'dimanche'
+    ];
+    final mode = await dialogueMuscu<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: C.surface,
+        title: Text(tr('Importer ce programme ?'),
+            style:
+                const TextStyle(color: C.blanc, fontWeight: FontWeight.w900)),
+        content: SingleChildScrollView(
+          child: Text(
+              '${resultat.source}\n'
+              '${resultat.seances.length} ${tr('séances')} : '
+              '${resultat.seances.map((x) => x.titre).join(', ')}\n'
+              '${resultat.seances.fold(0, (a, x) => a + x.exercices.length)} '
+              '${tr('exercices')}'
+              '${resultat.jours.isEmpty ? '' : '\n${resultat.jours.entries.map((e) => '${tr(joursLongs[e.key - 1])} : ${e.value}').join('\n')}'}'
+              '${resultat.avertissements.isEmpty ? '' : '\n\n${resultat.avertissements.join('\n')}'}'
+              '\n\n${tr('Remplacer écrase ton programme actuel. Ajouter le conserve et met les séances importées en plus.')}',
+              style: const TextStyle(color: C.gris, height: 1.45)),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(tr('ANNULER'),
+                  style: const TextStyle(
+                      color: C.gris, fontWeight: FontWeight.w800))),
+          TextButton(
+              key: const Key('import-ajouter'),
+              onPressed: () => Navigator.pop(context, 'ajouter'),
+              child: Text(tr('AJOUTER'),
+                  style: const TextStyle(
+                      color: C.blanc, fontWeight: FontWeight.w800))),
+          FilledButton(
+              key: const Key('import-remplacer'),
+              onPressed: () => Navigator.pop(context, 'remplacer'),
+              style: FilledButton.styleFrom(
+                  backgroundColor: C.volt, foregroundColor: C.noir),
+              child: Text(tr('REMPLACER'),
+                  style: const TextStyle(fontWeight: FontWeight.w900))),
+        ],
+      ),
+    );
+    if (mode == null || !mounted) return;
+    await widget.onImporter?.call(resultat, mode == 'remplacer');
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      backgroundColor: C.surface,
+      content: Text(tr('${resultat.seances.length} séances importées.'),
+          style: const TextStyle(color: C.blanc)),
+    ));
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -3336,6 +3514,43 @@ class _ParametresState extends State<Parametres> {
                       'demande.'),
                   style: const TextStyle(
                       color: C.gris, fontSize: 13, height: 1.45)),
+            ),
+            const SizedBox(height: 28),
+            Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Text(tr('MES PROGRAMMES (JSON)'), style: _label)),
+            const SizedBox(height: 8),
+            ListTile(
+              key: const Key('exporter-json'),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              minTileHeight: 56,
+              leading: const Icon(Icons.ios_share, color: C.volt, size: 20),
+              title: Text(tr('Exporter mes programmes'),
+                  style: const TextStyle(
+                      color: C.blanc,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700)),
+              subtitle: Text(
+                  tr('Fichier .json partageable : séances, exercices, séries, charges, jours.'),
+                  style: const TextStyle(color: C.gris, fontSize: 13)),
+              onTap: _exporter,
+            ),
+            const Divider(indent: 20, endIndent: 20),
+            ListTile(
+              key: const Key('importer-json'),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              minTileHeight: 56,
+              leading: const Icon(Icons.file_download_outlined,
+                  color: C.volt, size: 20),
+              title: Text(tr('Importer un programme'),
+                  style: const TextStyle(
+                      color: C.blanc,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700)),
+              subtitle: Text(
+                  tr('Backup de l’ancienne app (v2) ou export MuscuApp .json. Aperçu avant confirmation.'),
+                  style: const TextStyle(color: C.gris, fontSize: 13)),
+              onTap: _importer,
             ),
           ],
         ),

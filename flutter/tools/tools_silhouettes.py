@@ -8,8 +8,10 @@ from PIL import Image, ImageDraw
 W,H=1200,900
 BG=(10,10,10); BODY=(232,232,232); FAR=(120,120,120); MACH=(95,95,95); MACH2=(60,60,60)
 VOLT=(212,255,63); FLOOR=(45,45,45)
-OUT=os.path.expanduser("~/workspace/muscuapp-flutter/flutter/assets/silhouettes")
-VID=os.path.expanduser("~/workspace/muscuapp-flutter/flutter/assets/videos")
+_BASE=os.environ.get("MUSCU_ASSETS_DIR") or os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "assets")
+OUT=os.path.join(_BASE, "silhouettes")
+VID=os.path.join(_BASE, "videos")
 os.makedirs(OUT,exist_ok=True); os.makedirs(VID,exist_ok=True)
 
 def lerp(a,b,t): return (a[0]+(b[0]-a[0])*t, a[1]+(b[1]-a[1])*t)

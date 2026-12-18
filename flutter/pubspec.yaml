@@ -1,7 +1,7 @@
 name: muscuapp
 description: "MuscuApp — suivi d'entraînement (migration Flutter depuis Kotlin)."
 publish_to: 'none'
-version: 2.0.0+1
+version: 0.1.0+1
 
 environment:
   sdk: ^3.5.0
@@ -12,6 +12,9 @@ dependencies:
   cupertino_icons: ^1.0.8
   shared_preferences: ^2.3.2
   flutter_local_notifications: ^18.0.1
+  video_player: ^2.9.2
+  file_picker: ^8.1.2
+  share_plus: ^10.1.2
 
 dev_dependencies:
   flutter_test:
@@ -24,4 +27,3 @@ flutter:
     - assets/silhouettes/
     - assets/videos/
     - assets/catalogue.json
-    - assets/programme_perso.json
