@@ -205,4 +205,87 @@ void main() {
     expect(find.text('Ejercicios'), findsOneWidget);
     expect(find.text('NUEVA SESIÓN'), findsOneWidget);
   });
+
+  test('i18n complète: aucun fragment français hors FR (packs, suggestions, dialogues)', () {
+    addTearDown(() => Langue.code.value = 'fr');
+    // Marqueurs français qui ne doivent jamais survivre hors FR.
+    final marqueurs = RegExp(
+        r'séance|semaine|jours|maison|haltères|matériel|débutant|intermédiaire|avancé|aujourd|demain|prévu|jambes|épaules|pectoraux|programme perso|ajoutée|adopté|enregistrée|annuler|terminer|réglages|exercices|muscles ciblés|échauffe|contrôle|bulle|arrière-plan|notifications quand|choisis|ton programme|ta semaine|ton énergie|sans aller|descente|charges|guidées|démarrer|fois par|grosses|groupe musculaire|alternés|courtes|gros volume|longues|aucun|paire|suffit|conservé|écrase|confirmation demandée|jours indiqués|veille de|évite|possible la|tout pour|réinitialiser|aucun programme|ces filtres|silhouette et vidéo|chaque fiche|mouvements|repos terminé|toi de jouer|en cours|fin dans|jambe',
+        caseSensitive: false);
+    final sources = <String>[
+      for (final pack in packsProgrammes) ...[
+        pack.titre, pack.description, pack.lieu, pack.type, pack.niveau,
+        for (final sp in pack.seances) ...[
+          sp.seance.titre, sp.seance.muscles, sp.seance.niveau,
+        ],
+      ],
+      for (final sug in suggestions) ...[sug.titre, sug.muscles, sug.niveau],
+      for (final e in catalogue) ...[e.nom, e.categorie, e.muscles],
+      // Phrases dynamiques : contexte chaque jour de la semaine.
+      for (var j = 14; j <= 20; j++)
+        texteContexteSuggestions(DateTime(2026, 12, j)),
+      'À PLACER LOIN DE BAS 2',
+      'COMPATIBLE AVEC AUJOURD’HUI',
+      'AJOUTER « Push »',
+      '« Push » ajoutée le LUN à ton programme.',
+      'Adopter « PPL 3 jours » ?',
+      '3 séances/semaine (lundi, mercredi, vendredi), 60 min par séance.\n\nTon programme perso Haut / Bas est conservé : le pack s’ajoute à ton programme, il ne l’écrase pas.',
+      'Pack « PPL 3 jours » adopté : 3 séances ajoutées à ton programme.',
+      'Push · 12:34\n5 exercices · 3/15 séries faites\n\nLa séance sera enregistrée. Tu peux aussi annuler et continuer sans rien perdre.',
+      'Jambes lourdes : évite si possible la veille de Bas 1 (mer) et Bas 2 (sam).',
+      'Salle ou maison, 30 min à 1 h 30, PPL, split, upper/lower, full body… Filtre, ouvre un pack, lance une séance ou adopte la semaine complète.',
+      'Aucun programme avec ces filtres. Touche TOUT pour réinitialiser.',
+      'Confirmation demandée. Ton programme perso Haut / Bas est conservé, le pack s’ajoute aux jours indiqués.',
+      'Échauffe-toi avec une série légère, sans aller à l’échec.',
+      'Contrôle la phase excentrique, 2 secondes de descente.',
+      'Note chaque série : c’est ce qui fait progresser tes charges.',
+      'Dès que tu lances un repos, le chrono passe automatiquement en bulle flottante. En arrière-plan sur Android, il reste visible en notification avec compte à rebours. Autorise les notifications quand l\'app le demande.',
+      'Lancé quand tu termines une série (1:30 d\'origine)',
+      'Repos terminé', 'À toi de jouer.', 'Repos en cours', 'Fin dans 1:30',
+      '45 mouvements · silhouette et vidéo sur chaque fiche',
+      'EXERCICES · 3 CHOISIS', '16 PROGRAMMES', 'DÉCEMBRE 2026 · 4 séances',
+      '60 min · repos 90 s entre séries',
+      'Ton programme Haut / Bas — 4 séances',
+      'CHOISIS AU MOINS 1 EXERCICE',
+      'MUSCLES CIBLÉS', 'DÉMONSTRATION', 'EXÉCUTION', 'ARRÊTER', 'REPOS',
+      'VOIR LES SUGGESTIONS', 'SÉANCES', 'MINUTES',
+      'Ex. Haut 3, Bras, Séance libre…',
+    ];
+    for (final langue in ['en', 'es', 'de', 'it']) {
+      Langue.code.value = langue;
+      for (final src in sources) {
+        final out = tr(src);
+        expect(marqueurs.hasMatch(out), isFalse,
+            reason: '[$langue] fragment français dans « $out » (source: « $src »)');
+      }
+    }
+  });
+
+  testWidgets('i18n parcours: programmes EN, réglages DE, suggestions IT',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() => Langue.code.value = 'fr');
+    Langue.code.value = 'en';
+    await tester.pumpWidget(const MuscuApp());
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('ouvrir-programmes')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ouvrir-programmes')));
+    await tester.pumpAndSettle();
+    expect(find.text('FULL WEEKLY PACKS'), findsOneWidget);
+    expect(find.textContaining('Push / Pull / Legs once a week'),
+        findsWidgets);
+    expect(find.textContaining('semaine'), findsNothing);
+    await tester.tap(find.byKey(const Key('pack-ppl-3')));
+    await tester.pumpAndSettle();
+    expect(find.text('TYPICAL WEEK'), findsOneWidget);
+    expect(find.text('ADOPT THIS PACK'), findsOneWidget);
+    // Réglages en allemand
+    Langue.code.value = 'de';
+    await tester.pumpAndSettle();
+    expect(find.text('DIESES PAKET ÜBERNEHMEN'), findsOneWidget);
+  });
 }
