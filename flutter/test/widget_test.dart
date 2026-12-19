@@ -6,7 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 void main() {
   testWidgets('affiche accueil et navigation', (tester) async {
     await tester.pumpWidget(const MuscuApp());
-    expect(find.textContaining('HAUT'), findsWidgets);
+    // Séance du jour selon le weekday réel (HAUT/BAS/repos) : ne pas
+    // supposer un vendredi, sinon le test casse le samedi.
+    expect(find.textContaining('AUJOURD'), findsWidgets);
     expect(find.text('Accueil'), findsOneWidget);
     expect(find.text('Exercices'), findsOneWidget);
     expect(find.text('Calendrier'), findsOneWidget);
