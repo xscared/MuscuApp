@@ -18,7 +18,7 @@ if (keyPropertiesFile.exists()) {
 fun secret(nom: String, env: String): String? =
     keyProperties.getProperty(nom) ?: System.getenv(env)
 val keystorePath = secret("storeFile", "KEYSTORE_PATH")
-val hasReleaseKey = keystorePath != null && file(keystorePath).exists()
+val hasReleaseKey = keystorePath?.let { file(it).exists() } ?: false
 
 android {
     namespace = "com.arsene.muscuapp"
