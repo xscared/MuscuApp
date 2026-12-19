@@ -1,7 +1,10 @@
 name: muscuapp
 description: "MuscuApp — suivi d'entraînement (migration Flutter depuis Kotlin)."
 publish_to: 'none'
-version: 0.1.0+1
+# versionName+versionCode : incrémenter le +N à CHAQUE release
+# (Android refuse une mise à jour avec versionCode inférieur/égal
+# selon la signature ; les données sont conservées si même signature).
+version: 0.1.1+2
 
 environment:
   sdk: ^3.5.0

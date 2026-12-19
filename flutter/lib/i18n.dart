@@ -28,6 +28,40 @@ class Langue {
   }
 }
 
+
+/// Premier départ (Arsene, 2026-12-19) : installation fraîche =
+/// aucun programme pré-rempli, choix zéro / pack / import après la
+/// langue. Utilisateur existant (langue, état ou séances déjà là) :
+/// rien n'est effacé, l'ancien programme est conservé.
+class Depart {
+  static bool aFaire = false;
+  static Future<void> charger() async {
+    final sp = await SharedPreferences.getInstance();
+    if (sp.getBool('depart_fait') == true) {
+      aFaire = false;
+      return;
+    }
+    final frais = sp.getString('langue') == null &&
+        sp.getString('etat_v1') == null &&
+        sp.getString('seances_perso') == null;
+    aFaire = frais || sp.getBool('depart_a_faire') == true;
+    if (!aFaire) {
+      // Existant d'avant cette version : on marque, on ne touche à rien.
+      await sp.setBool('depart_fait', true);
+    } else {
+      await sp.setBool('depart_a_faire', true);
+    }
+  }
+
+  static Future<void> terminer(String mode) async {
+    aFaire = false;
+    final sp = await SharedPreferences.getInstance();
+    await sp.setBool('depart_fait', true);
+    await sp.remove('depart_a_faire');
+    await sp.setString('programme_mode', mode);
+  }
+}
+
 /// Traduit un texte source français vers la langue courante.
 /// Les motifs dynamiques (Haut 1, Preset 2, durées…) sont gérés ici.
 String tr(String fr) {
@@ -150,6 +184,16 @@ String tr(String fr) {
 String? _traduireDynamique(String fr, String l) {
   String pick(Map<String, String> m) => m[l]!;
   RegExpMatch? m;
+  m = RegExp(r'^Ton programme — (\d+) séances$').firstMatch(fr);
+  if (m != null) {
+    final mot = pick({
+      'en': 'Your program — ${m.group(1)} workouts',
+      'es': 'Tu programa — ${m.group(1)} sesiones',
+      'de': 'Dein Programm — ${m.group(1)} Trainings',
+      'it': 'Il tuo programma — ${m.group(1)} sessioni'
+    });
+    return mot;
+  }
   // Titres de packs « PPL 3 jours », « Maison haltères · 4 jours »…
   m = RegExp(r'^(.+?) (\d+) jours$').firstMatch(fr);
   if (m != null) {
@@ -458,6 +502,24 @@ final _traductions = <String, Map<String, String>>{
   'VALIDER': _t('CONFIRM', 'VALIDAR', 'BESTÄTIGEN', 'CONFERMA'),
   'PAUSE': _t('PAUSE', 'PAUSA', 'PAUSE', 'PAUSA'),
   'REPRENDRE': _t('RESUME', 'REANUDAR', 'WEITER', 'RIPRENDI'),
+  'Par où commencer ?': _t('Where do you want to start?', '¿Por dónde empezar?', 'Womit möchtest du starten?', 'Da dove vuoi iniziare?'),
+  'Aucun programme imposé : choisis ton point de départ.': _t('No imposed program: choose your starting point.', 'Ningún programa impuesto: elige tu punto de partida.', 'Kein vorgegebenes Programm: wähle deinen Startpunkt.', 'Nessun programma imposto: scegli il tuo punto di partenza.'),
+  'Partir de zéro': _t('Start from scratch', 'Empezar de cero', 'Von vorne beginnen', 'Partire da zero'),
+  'Crée tes séances une par une': _t('Create your workouts one by one', 'Crea tus sesiones una a una', 'Erstelle deine Trainings einzeln', 'Crea le tue sessioni una a una'),
+  'Choisir un programme': _t('Choose a program', 'Elegir un programa', 'Programm wählen', 'Scegli un programma'),
+  'Packs salle / maison, PPL, split…': _t('Gym / home packs, PPL, split…', 'Packs gimnasio / casa, PPL, split…', 'Studio- / Zuhause-Pakete, PPL, Split…', 'Pacchetti palestra / casa, PPL, split…'),
+  'Importer un JSON': _t('Import a JSON', 'Importar un JSON', 'JSON importieren', 'Importa un JSON'),
+  'Backup ancienne app ou export MuscuApp': _t('Old app backup or MuscuApp export', 'Copia de la app antigua o exportación MuscuApp', 'Backup der alten App oder MuscuApp-Export', 'Backup vecchia app o export MuscuApp'),
+  'IMPORTER': _t('IMPORT', 'IMPORTAR', 'IMPORTIEREN', 'IMPORTA'),
+  'À toi de jouer': _t('Your move', 'Te toca', 'Du bist dran', 'Tocca a te'),
+  'Crée ta première séance ou choisis un programme': _t('Create your first workout or choose a program', 'Crea tu primera sesión o elige un programa', 'Erstelle dein erstes Training oder wähle ein Programm', 'Crea la tua prima sessione o scegli un programma'),
+  'Aucune séance pour le moment.': _t('No workouts yet.', 'Ninguna sesión por el momento.', 'Noch keine Trainings.', 'Nessuna sessione per ora.'),
+  'REPOS APRÈS LA SÉRIE': _t('REST AFTER THE SET', 'DESCANSO TRAS LA SERIE', 'PAUSE NACH DEM SATZ', 'RIPOSO DOPO LA SERIE'),
+  'Défaut': _t('Default', 'Por defecto', 'Standard', 'Predefinito'),
+  'Sans repos': _t('No rest', 'Sin descanso', 'Keine Pause', 'Nessun riposo'),
+  'Choisir le repos après chaque série': _t('Choose rest after each set', 'Elegir el descanso tras cada serie', 'Pause nach jedem Satz wählen', 'Scegli il riposo dopo ogni serie'),
+  'Fenêtre défaut / presets / perso, sinon lancement direct': _t('Default / presets / custom sheet, otherwise starts directly', 'Ventana por defecto / preajustes / personalizado, si no inicio directo', 'Standard / Presets / Eigene, sonst Direktstart', 'Finestra predefinito / preset / personalizzato, altrimenti avvio diretto'),
+  'Repos proposé en premier (1:30 d\'origine)': _t('Rest offered first (1:30 originally)', 'Descanso propuesto primero (1:30 de origen)', 'Zuerst vorgeschlagene Pause (ursprünglich 1:30)', 'Riposo proposto per primo (1:30 in origine)'),
   'Perso': _t('Custom', 'Personalizado', 'Eigene', 'Personalizzato'),
   'Repos personnalisé': _t('Custom rest', 'Descanso personalizado',
       'Eigene Pause', 'Riposo personalizzato'),

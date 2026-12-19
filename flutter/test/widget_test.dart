@@ -361,7 +361,9 @@ void main() {
       'Contrôle la phase excentrique, 2 secondes de descente.',
       'Note chaque série : c’est ce qui fait progresser tes charges.',
       'Dès que tu lances un repos, le chrono passe automatiquement en bulle flottante. En arrière-plan sur Android, il reste visible en notification avec compte à rebours. Autorise les notifications quand l\'app le demande.',
-      'Lancé quand tu termines une série (1:30 d\'origine)',
+      'Repos proposé en premier (1:30 d\'origine)',
+      'REPOS APRÈS LA SÉRIE', 'Sans repos', 'Défaut',
+      'Choisir le repos après chaque série',
       'Repos terminé', 'À toi de jouer.', 'Repos en cours', 'Fin dans 1:30',
       '45 mouvements · silhouette et vidéo sur chaque fiche',
       'EXERCICES · 3 CHOISIS', '16 PROGRAMMES', 'DÉCEMBRE 2026 · 4 séances',
@@ -486,5 +488,98 @@ void main() {
     expect(find.text('1:26'), findsWidgets);
     await TimerRepos.arreter();
     await tester.pump();
+  });
+
+  testWidgets('cocher série: choix repos preset puis bulle déplaçable',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(() async {
+      await TimerRepos.arreter();
+      ReglagesRepos.choixAvantLancement = true;
+      ReglagesRepos.presets = [60, 120, 180];
+      ReglagesRepos.positionBulle = null;
+    });
+    ReglagesRepos.choixAvantLancement = true;
+    ReglagesRepos.presets = [30, 120, 180];
+    await tester.pumpWidget(const MuscuApp());
+    await tester.pumpAndSettle();
+    // Lancer la séance du jour via le bouton central.
+    await tester.tap(find.byKey(const Key('nav-commencer')));
+    await tester.pumpAndSettle();
+    // Cocher la première série (échauffement) : fenêtre de choix, pas de lancement direct.
+    await tester.tap(find.byIcon(Icons.check).first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('choix-repos-defaut')), findsOneWidget);
+    expect(find.byKey(const Key('choix-repos-preset-0')), findsOneWidget);
+    expect(find.byKey(const Key('choix-repos-perso')), findsOneWidget);
+    expect(find.byKey(const Key('choix-repos-sans')), findsOneWidget);
+    expect(TimerRepos.actif, isFalse);
+    // Preset 0:30 -> bulle lancée.
+    await tester.tap(find.byKey(const Key('choix-repos-preset-0')));
+    await tester.pumpAndSettle();
+    expect(TimerRepos.actif, isTrue);
+    expect(find.byKey(const Key('bulle-repos')), findsOneWidget);
+    final avant = tester.getTopLeft(find.byKey(const Key('bulle-repos')));
+    final geste = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('bulle-repos'))));
+    await geste.moveBy(const Offset(-260, -80));
+    await tester.pump();
+    await geste.moveBy(const Offset(-260, -80));
+    await tester.pump();
+    await geste.up();
+    await tester.pumpAndSettle();
+    final apres = tester.getTopLeft(find.byKey(const Key('bulle-repos')));
+    expect(apres.dx, lessThan(avant.dx));
+    expect(apres.dy, lessThan(avant.dy));
+    // Snap bord gauche + position mémorisée.
+    expect(apres.dx, 16);
+    expect(ReglagesRepos.positionBulle, isNotNull);
+    await TimerRepos.arreter();
+    await tester.pump();
+  });
+
+  testWidgets('cocher série: sans repos ne lance rien', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(() async => TimerRepos.arreter());
+    await tester.pumpWidget(const MuscuApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-commencer')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.check).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('choix-repos-sans')));
+    await tester.pumpAndSettle();
+    expect(TimerRepos.actif, isFalse);
+  });
+
+  testWidgets('premier départ: vierge, aucun programme imposé', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    addTearDown(() => Depart.aFaire = false);
+    Depart.aFaire = true;
+    await tester.pumpWidget(const MuscuApp());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('depart-zero')), findsOneWidget);
+    expect(find.byKey(const Key('depart-pack')), findsOneWidget);
+    expect(find.byKey(const Key('depart-import')), findsOneWidget);
+    expect(find.text('Haut 1'), findsNothing);
+    await tester.tap(find.byKey(const Key('depart-zero')));
+    await tester.pumpAndSettle();
+    expect(find.text('NOUVELLE SÉANCE'), findsOneWidget);
+    await tester.scrollUntilVisible(
+        find.text('Aucune séance pour le moment.'), 200);
+    expect(find.text('Aucune séance pour le moment.'), findsOneWidget);
+    final sp = await SharedPreferences.getInstance();
+    expect(sp.getBool('depart_fait'), isTrue);
+    expect(sp.getString('programme_mode'), 'vierge');
+  });
+
+  test('départ: existant conservé, frais détecté', () async {
+    SharedPreferences.setMockInitialValues({'langue': 'fr'});
+    await Depart.charger();
+    expect(Depart.aFaire, isFalse);
+    SharedPreferences.setMockInitialValues({});
+    await Depart.charger();
+    expect(Depart.aFaire, isTrue);
+    Depart.aFaire = false;
   });
 }

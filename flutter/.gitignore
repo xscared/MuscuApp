@@ -49,3 +49,8 @@ app.*.map.json
 
 # Données personnelles (poids/reps), ne pas versionner
 assets/programme_perso.json
+
+# Signature release : jamais de clé ni de mot de passe dans le repo
+/android/key.properties
+*.jks
+*.keystore

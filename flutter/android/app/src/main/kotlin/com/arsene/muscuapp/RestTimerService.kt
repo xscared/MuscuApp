@@ -152,7 +152,7 @@ class RestTimerService : Service() {
             vibrator?.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 250, 120, 250), -1))
         } else @Suppress("DEPRECATION") vibrator?.vibrate(500)
         val done = NotificationCompat.Builder(this, CHANNEL_DONE)
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_logo_mono)
             .setContentTitle(doneTitle)
             .setContentText(doneBody)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
@@ -199,6 +199,7 @@ class RestTimerService : Service() {
             .setContentText("$title · ${fmt(remaining)} $remainingSuffix")
             .setTicker(fmt(remaining))
             .setSubText("MuscuApp")
+            .setLargeIcon(android.graphics.BitmapFactory.decodeResource(resources, R.mipmap.ic_launcher))
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -359,12 +360,25 @@ class RestTimerService : Service() {
                     MotionEvent.ACTION_MOVE -> {
                         val dx = (event.rawX - downX).toInt(); val dy = (event.rawY - downY).toInt()
                         if (kotlin.math.abs(dx) + kotlin.math.abs(dy) > 12) moved = true
-                        params.x = startX + dx; params.y = startY + dy
+                        val dm = resources.displayMetrics
+                        params.x = (startX + dx).coerceIn(0, dm.widthPixels - v.width)
+                        params.y = (startY + dy).coerceIn(0, dm.heightPixels - v.height)
                         try { wm.updateViewLayout(v, params) } catch (_: Throwable) {}
                         true
                     }
-                    MotionEvent.ACTION_UP -> {
-                        if (!moved) v.performClick(); true
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (moved) {
+                            // Snap au bord le plus proche + position mémorisée.
+                            val dm = resources.displayMetrics
+                            val marge = (16 * dm.density).toInt()
+                            params.x = if (params.x + v.width / 2 < dm.widthPixels / 2)
+                                marge else dm.widthPixels - v.width - marge
+                            try { wm.updateViewLayout(v, params) } catch (_: Throwable) {}
+                            getSharedPreferences("muscuapp", MODE_PRIVATE).edit()
+                                .putInt("bulle_overlay_x", params.x)
+                                .putInt("bulle_overlay_y", params.y).apply()
+                        } else if (event.action == MotionEvent.ACTION_UP) v.performClick()
+                        true
                     }
                     else -> false
                 }
@@ -377,8 +391,10 @@ class RestTimerService : Service() {
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT).apply {
                 gravity = Gravity.TOP or Gravity.START
-                x = (resources.displayMetrics.widthPixels - size - 24 * density).toInt()
-                y = (180 * density).toInt()
+                val prefs = getSharedPreferences("muscuapp", MODE_PRIVATE)
+                x = prefs.getInt("bulle_overlay_x",
+                    (resources.displayMetrics.widthPixels - size - 16 * density).toInt())
+                y = prefs.getInt("bulle_overlay_y", (180 * density).toInt())
             }
             try { wm.addView(view, overlayParams); overlay = view } catch (_: Throwable) { overlay = null }
         }

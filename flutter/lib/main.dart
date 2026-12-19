@@ -16,6 +16,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ReglagesRepos.charger();
   await Langue.charger();
+  await Depart.charger();
   runApp(const MuscuApp());
 }
 
@@ -193,18 +194,36 @@ String fmtDuree(int sec) =>
 class ReglagesRepos {
   static int defaut = 90; // 1:30 par défaut, modifiable en paramètres
   static List<int> presets = [60, 120, 180]; // 1:00, 2:00, 3:00 modifiables
+  // Arsene (2026-12-19) : cocher une série ouvre le choix du repos
+  // (défaut/presets/perso/sans repos) au lieu de lancer 1:30 direct.
+  // Réglable : désactivé = lancement direct du temps par défaut.
+  static bool choixAvantLancement = true;
+  // Position mémorisée de la bulle déplaçable (null = bas droite).
+  static Offset? positionBulle;
   static Future<void> charger() async {
     final sp = await SharedPreferences.getInstance();
     defaut = sp.getInt('repos_defaut') ?? 90;
     presets = (sp.getStringList('repos_presets') ?? ['60', '120', '180'])
         .map(int.parse)
         .toList();
+    choixAvantLancement = sp.getBool('repos_choix_avant') ?? true;
+    final bx = sp.getDouble('bulle_x');
+    final by = sp.getDouble('bulle_y');
+    if (bx != null && by != null) positionBulle = Offset(bx, by);
   }
 
   static Future<void> sauver() async {
     final sp = await SharedPreferences.getInstance();
     await sp.setInt('repos_defaut', defaut);
     await sp.setStringList('repos_presets', presets.map((e) => '$e').toList());
+    await sp.setBool('repos_choix_avant', choixAvantLancement);
+  }
+
+  static Future<void> sauverPositionBulle(Offset pos) async {
+    positionBulle = pos;
+    final sp = await SharedPreferences.getInstance();
+    await sp.setDouble('bulle_x', pos.dx);
+    await sp.setDouble('bulle_y', pos.dy);
   }
 }
 
@@ -345,6 +364,63 @@ class TimerRepos {
   }
 }
 
+
+/// Logo MuscuApp (Arsene, 2026-12-19) : monogramme M géométrique,
+/// deux montants blancs façon disques/barre et pointe volt centrale.
+/// Sobre, lisible en petit, aucun effet IA. Même dessin que l'icône
+/// launcher générée en CI (tools/generer_icone.py) et le vectoriel
+/// Android drawable/ic_logo.xml.
+class LogoMuscu extends StatelessWidget {
+  const LogoMuscu({super.key, this.taille = 34});
+  final double taille;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+        width: taille,
+        height: taille,
+        child: CustomPaint(painter: _PeintreLogo()),
+      );
+}
+
+class _PeintreLogo extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width, h = size.height;
+    Path poly(List<Offset> pts) {
+      final path = Path()..moveTo(pts.first.dx * w, pts.first.dy * h);
+      for (final p in pts.skip(1)) {
+        path.lineTo(p.dx * w, p.dy * h);
+      }
+      return path..close();
+    }
+
+    final blanc = Paint()..color = C.blanc;
+    final volt = Paint()..color = C.volt;
+    // Montants gauche/droite, sommets biseautés vers le centre.
+    canvas.drawPath(
+        poly(const [
+          Offset(.06, .88), Offset(.06, .12), Offset(.27, .12),
+          Offset(.27, .88),
+        ]),
+        blanc);
+    canvas.drawPath(
+        poly(const [
+          Offset(.73, .88), Offset(.73, .12), Offset(.94, .12),
+          Offset(.94, .88),
+        ]),
+        blanc);
+    // Pointe centrale volt : le V du M, épais et net.
+    canvas.drawPath(
+        poly(const [
+          Offset(.27, .12), Offset(.50, .54), Offset(.73, .12),
+          Offset(.73, .36), Offset(.50, .78), Offset(.27, .36),
+        ]),
+        volt);
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
 /// Clé navigateur : permet à la bulle (au-dessus des écrans) d'ouvrir
 /// son panneau de contrôle.
 final navigateurMuscu = GlobalKey<NavigatorState>();
@@ -352,9 +428,39 @@ final navigateurMuscu = GlobalKey<NavigatorState>();
 /// Bulle flottante automatique : dès qu'un repos est lancé (bouton
 /// défaut/preset/perso ou série terminée), le chrono passe en bulle,
 /// sans bouton « Bulle » séparé. Tap = panneau pause/+30/arrêt.
-class BulleRepos extends StatelessWidget {
+class BulleRepos extends StatefulWidget {
   const BulleRepos({super.key, required this.child});
   final Widget child;
+  @override
+  State<BulleRepos> createState() => _BulleReposState();
+}
+
+class _BulleReposState extends State<BulleRepos> {
+  static const _taille = 76.0;
+  static const _marge = 16.0;
+  Offset? _pos = ReglagesRepos.positionBulle;
+  bool _glisse = false;
+  Offset _departDoigt = Offset.zero;
+  Offset _posDepart = Offset.zero;
+  bool _bouge = false;
+
+  Offset _borner(Offset pos, Size ecran) => Offset(
+        pos.dx.clamp(_marge, math.max(_marge, ecran.width - _taille - _marge)),
+        pos.dy.clamp(64.0, math.max(64.0, ecran.height - _taille - 96)),
+      );
+
+  void _collerAuBord(Size ecran) {
+    if (_pos == null) return;
+    final centre = _pos!.dx + _taille / 2;
+    final x = centre < ecran.width / 2
+        ? _marge
+        : ecran.width - _taille - _marge;
+    setState(() {
+      _pos = _borner(Offset(x, _pos!.dy), ecran);
+      _glisse = false;
+    });
+    ReglagesRepos.sauverPositionBulle(_pos!);
+  }
 
   void _ouvrirControles() {
     final ctx = navigateurMuscu.currentContext;
@@ -424,18 +530,56 @@ class BulleRepos extends StatelessWidget {
         valueListenable: TimerRepos.fin,
         builder: (context, fin, _) => ValueListenableBuilder<bool>(
           valueListenable: TimerRepos.enPause,
-          builder: (context, pause, _) => Stack(children: [
-          child,
-          if (TimerRepos.actif && TimerRepos.restant > 0)
-            Positioned(
-              right: 16,
-              bottom: 110,
-              child: EntreeAnimee(
-                dy: 10,
-                scaleDebut: .6,
-                dureeMs: 420,
-                child: GestureDetector(
-                  onTap: _ouvrirControles,
+          builder: (context, pause, _) => LayoutBuilder(
+            builder: (context, contraintes) {
+              final ecran = Size(contraintes.maxWidth, contraintes.maxHeight);
+              final pos = _borner(
+                  _pos ??
+                      Offset(ecran.width - _taille - _marge,
+                          ecran.height - _taille - 110),
+                  ecran);
+              return Stack(children: [
+                widget.child,
+                if (TimerRepos.actif && TimerRepos.restant > 0)
+                  AnimatedPositioned(
+                    duration: _glisse || reduireMotion(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    left: pos.dx,
+                    top: pos.dy,
+                    child: EntreeAnimee(
+                      dy: 10,
+                      scaleDebut: .6,
+                      dureeMs: 420,
+                      child: Listener(
+                        key: const Key('bulle-repos'),
+                        behavior: HitTestBehavior.opaque,
+                        // Écoute directe du doigt : le drag gagne contre
+                        // le scroll de la liste derrière la bulle.
+                        onPointerDown: (e) {
+                                                    _departDoigt = e.position;
+                          _posDepart = pos;
+                          _bouge = false;
+                        },
+                        onPointerMove: (e) {
+                          final delta = e.position - _departDoigt;
+                          if (delta.distance > 8) {
+                            setState(() {
+                              _glisse = true;
+                              _bouge = true;
+                              _pos = _borner(_posDepart + delta, ecran);
+                            });
+                          }
+                        },
+                        onPointerUp: (_) {
+                          if (_bouge) {
+                            _collerAuBord(ecran);
+                          } else {
+                            _ouvrirControles();
+                          }
+                        },
+                        onPointerCancel: (_) => _collerAuBord(ecran),
                   child: SizedBox(
                     width: 76,
                     height: 76,
@@ -473,11 +617,13 @@ class BulleRepos extends StatelessWidget {
                                 fontFeatures: [FontFeature.tabularFigures()])),
                       ),
                     ]),
+                      ),
+                    ),
+                    ),
                   ),
-                ),
-              ),
-            ),
-          ]),
+              ]);
+            },
+          ),
         ),
       ),
     );
@@ -624,23 +770,16 @@ class _ChoixLangueState extends State<ChoixLangue> {
             children: [
               EntreeAnimee(
                 dy: -10,
-                child: const Text('MUSCUAPP',
-                    style: TextStyle(
-                        color: C.blanc,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 2)),
-              ),
-              const SizedBox(height: 10),
-              // Barre volt qui se déploie sous le wordmark.
-              TweenAnimationBuilder<double>(
-                tween: Tween<double>(begin: 0, end: 1),
-                duration: reduireMotion(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 620),
-                curve: Curves.easeOutCubic,
-                builder: (context, t, _) =>
-                    Container(width: 44 * t, height: 3, color: C.volt),
+                child: Row(children: [
+                  const LogoMuscu(taille: 38),
+                  const SizedBox(width: 12),
+                  const Text('MUSCUAPP',
+                      style: TextStyle(
+                          color: C.blanc,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 2)),
+                ]),
               ),
               const Spacer(),
               EntreeAnimee(
@@ -1144,12 +1283,11 @@ class Coquille extends StatefulWidget {
 
 class _CoquilleState extends State<Coquille> {
   int onglet = 0;
-  final seances = <Seance>[
-    seanceProgramme('Haut 1'),
-    seanceProgramme('Bas 1'),
-    seanceProgramme('Haut 2'),
-    seanceProgramme('Bas 2'),
-  ];
+  // Aucune séance seedée d'office : nouvel utilisateur = départ vierge
+  // (choix zéro/pack/import), utilisateur existant = données conservées,
+  // ancien programme Haut/Bas restauré seulement s'il existait déjà.
+  final seances = <Seance>[];
+  bool _afficherDepart = false;
 
   @override
   void initState() {
@@ -1176,8 +1314,20 @@ class _CoquilleState extends State<Coquille> {
         return;
       } catch (_) {}
     }
-    // Premier lancement : structure Haut/Bas + poids perso local si
-    // le fichier est présent (jamais dans l'APK de release).
+    if (Depart.aFaire) {
+      // Installation fraîche : rien de pré-rempli, choix de départ.
+      joursPreferes = {};
+      if (mounted) setState(() => _afficherDepart = true);
+      return;
+    }
+    // Utilisateur existant sans état complet : ancien programme
+    // Haut/Bas conservé tel quel + poids perso local si présent.
+    seances.addAll([
+      seanceProgramme('Haut 1'),
+      seanceProgramme('Bas 1'),
+      seanceProgramme('Haut 2'),
+      seanceProgramme('Bas 2'),
+    ]);
     await _chargerProgrammePerso();
     final ancien = sp.getString('seances_perso');
     if (ancien != null) {
@@ -1234,6 +1384,177 @@ class _CoquilleState extends State<Coquille> {
       }
     });
     await _sauverSeancesPerso();
+  }
+
+
+  Future<void> _terminerDepart(String mode) async {
+    await Depart.terminer(mode);
+    await _sauverSeancesPerso();
+    if (mounted) setState(() => _afficherDepart = false);
+  }
+
+  Future<void> _departZero() async {
+    seances.clear();
+    joursPreferes = {};
+    await _terminerDepart('vierge');
+  }
+
+  Future<void> _departPack() async {
+    await _ouvrirProgrammes();
+    if (mounted && seances.isNotEmpty) await _terminerDepart('pack');
+  }
+
+  Future<void> _departImport() async {
+    final fichier = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+    );
+    if (fichier == null || !mounted) return;
+    try {
+      final octets = await fichier.xFile.readAsBytes();
+      final resultat = analyserSauvegarde(utf8.decode(octets));
+      if (!mounted) return;
+      final ok = await dialogueMuscu<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          backgroundColor: C.surface,
+          title: Text(tr('Importer ce programme ?'),
+              style:
+                  const TextStyle(color: C.blanc, fontWeight: FontWeight.w900)),
+          content: Text(
+              '${resultat.source}\n${resultat.seances.length} ${tr('séances')} : '
+              '${resultat.seances.map((x) => x.titre).join(', ')}',
+              style: const TextStyle(color: C.gris, height: 1.45)),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(tr('ANNULER'),
+                    style: const TextStyle(
+                        color: C.gris, fontWeight: FontWeight.w800))),
+            FilledButton(
+                key: const Key('depart-import-confirmer'),
+                onPressed: () => Navigator.pop(context, true),
+                style: FilledButton.styleFrom(
+                    backgroundColor: C.volt, foregroundColor: C.noir),
+                child: Text(tr('IMPORTER'),
+                    style: const TextStyle(fontWeight: FontWeight.w900))),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+      await _appliquerImport(resultat, true);
+      await _terminerDepart('import');
+    } on FormatException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          backgroundColor: C.surface,
+          content: Text(e.message,
+              style: const TextStyle(color: C.blanc))));
+    }
+  }
+
+  Widget _ecranDepart() {
+    Widget option(Key cle, IconData icone, String titre, String sousTitre,
+            VoidCallback onTap,
+            {bool accent = false}) =>
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: SizedBox(
+            width: double.infinity,
+            height: 76,
+            child: accent
+                ? FilledButton(
+                    key: cle,
+                    onPressed: onTap,
+                    style: FilledButton.styleFrom(
+                        backgroundColor: C.volt,
+                        foregroundColor: C.noir,
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.symmetric(horizontal: 18)),
+                    child: Row(children: [
+                      Icon(icone, size: 26),
+                      const SizedBox(width: 14),
+                      Expanded(
+                          child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            Text(tr(titre),
+                                style: const TextStyle(
+                                    fontSize: 17, fontWeight: FontWeight.w900)),
+                            Text(tr(sousTitre),
+                                style: const TextStyle(fontSize: 13)),
+                          ])),
+                    ]))
+                : OutlinedButton(
+                    key: cle,
+                    onPressed: onTap,
+                    style: OutlinedButton.styleFrom(
+                        foregroundColor: C.blanc,
+                        side: const BorderSide(color: C.ligne),
+                        alignment: Alignment.centerLeft,
+                        padding: const EdgeInsets.symmetric(horizontal: 18)),
+                    child: Row(children: [
+                      Icon(icone, size: 26, color: C.volt),
+                      const SizedBox(width: 14),
+                      Expanded(
+                          child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            Text(tr(titre),
+                                style: const TextStyle(
+                                    fontSize: 17, fontWeight: FontWeight.w900)),
+                            Text(tr(sousTitre),
+                                style: const TextStyle(
+                                    fontSize: 13, color: C.gris)),
+                          ])),
+                    ])),
+          ),
+        );
+    return Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 28, 20, 28),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(children: [
+                  const LogoMuscu(taille: 38),
+                  const SizedBox(width: 12),
+                  const Text('MUSCUAPP',
+                      style: TextStyle(
+                          color: C.blanc,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 2)),
+                ]),
+                const Spacer(),
+                Text(tr('Par où commencer ?'),
+                    style: const TextStyle(
+                        color: C.blanc,
+                        fontSize: 34,
+                        fontWeight: FontWeight.w900,
+                        height: 1.05)),
+                const SizedBox(height: 10),
+                Text(
+                    tr('Aucun programme imposé : choisis ton point de départ.'),
+                    style: const TextStyle(color: C.gris, fontSize: 15)),
+                const SizedBox(height: 26),
+                option(const Key('depart-zero'), Icons.add_circle_outline,
+                    'Partir de zéro', 'Crée tes séances une par une',
+                    _departZero,
+                    accent: true),
+                option(const Key('depart-pack'), Icons.grid_view_rounded,
+                    'Choisir un programme', 'Packs salle / maison, PPL, split…',
+                    _departPack),
+                option(const Key('depart-import'), Icons.file_download_outlined,
+                    'Importer un JSON', 'Backup ancienne app ou export MuscuApp',
+                    _departImport),
+              ]),
+        ),
+      ),
+    );
   }
 
   /// Bouton « + Nouvelle séance » : création libre ou depuis un modèle.
@@ -1459,6 +1780,7 @@ class _CoquilleState extends State<Coquille> {
 
   @override
   Widget build(BuildContext context) {
+    if (_afficherDepart) return _ecranDepart();
     final pages = [
       Accueil(
           seances: seances,
@@ -1652,7 +1974,7 @@ class _CoquilleState extends State<Coquille> {
                       fontWeight: FontWeight.w900)),
             ),
             const SizedBox(height: 10),
-            for (final t in programme.keys)
+            for (final t in seances.map((x) => x.titre).toSet())
               ListTile(
                 key: Key('centre-seance-$t'),
                 contentPadding: EdgeInsets.zero,
@@ -1681,13 +2003,34 @@ class _CoquilleState extends State<Coquille> {
     if (choix == '__nouvelle__') {
       await _nouvelleSeance();
     } else {
-      await _demarrerSeance(seanceProgramme(choix));
+      final modele = seances.where((x) => x.titre == choix).firstOrNull;
+      if (modele != null) await _demarrerSeance(modele);
     }
   }
 
   Future<void> _demarrer() async {
-    final titre = seanceDuJour(widget.maintenant ?? DateTime.now()) ?? 'Haut 1';
-    final seance = seanceProgramme(titre);
+    final titre = seanceDuJour(widget.maintenant ?? DateTime.now());
+    if (titre == null) {
+      await _nouvelleSeance();
+      return;
+    }
+    final modele = seances.where((x) => x.titre == titre).firstOrNull;
+    final seance = modele == null
+        ? seanceProgramme(titre)
+        : Seance(
+            modele.titre,
+            DateTime.now(),
+            [
+              for (final e in modele.exercices)
+                ExerciceSeance(e.def, series: [
+                  for (final x in e.series)
+                    Serie(
+                        reps: x.reps,
+                        poids: x.poids,
+                        echauffement: x.echauffement),
+                ]),
+            ],
+            dureeMin: modele.dureeMin);
     final finie = await Navigator.push<bool>(
       context,
       RouteMuscu(builder: (_) => SeanceLive(seance: seance)),
@@ -1727,6 +2070,8 @@ class Accueil extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(20, 8, 8, 4),
           child: Row(
             children: [
+              const LogoMuscu(taille: 30),
+              const SizedBox(width: 10),
               Text(tr('MUSCU'),
                   style: const TextStyle(
                       color: C.blanc,
@@ -1793,7 +2138,8 @@ class Accueil extends StatelessWidget {
                     delaiMs: 260,
                     dy: 30,
                     child: Text(
-                        tr(joursPreferes[DateTime.now().weekday] ?? 'Haut 1')
+                        tr(joursPreferes[DateTime.now().weekday] ??
+                                (seances.isEmpty ? 'À toi de jouer' : 'Repos'))
                             .toUpperCase()
                             .replaceAll(' ', '\n'),
                         style: TextStyle(
@@ -1806,7 +2152,10 @@ class Accueil extends StatelessWidget {
                   const SizedBox(height: 10),
                   EntreeAnimee(
                     delaiMs: 360,
-                    child: Text(tr('Ton programme Haut / Bas — 4 séances'),
+                    child: Text(
+                        tr(seances.isEmpty
+                            ? 'Crée ta première séance ou choisis un programme'
+                            : 'Ton programme — ${seances.length} séances'),
                         style:
                             TextStyle(color: Color(0xFFD8D8D8), fontSize: 14)),
                   ),
@@ -1898,7 +2247,8 @@ class Accueil extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Flexible(child: Text(tr('TON PROGRAMME'), style: _label)),
-              Text(tr('MAR · MER · VEN · SAM'),
+              if (joursPreferes.isNotEmpty)
+                Text(tr('MAR · MER · VEN · SAM'),
                   style: TextStyle(
                       color: C.volt,
                       fontSize: 11,
@@ -1907,6 +2257,12 @@ class Accueil extends StatelessWidget {
             ],
           ),
         ),
+        if (seances.isEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+            child: Text(tr('Aucune séance pour le moment.'),
+                style: const TextStyle(color: C.gris, fontSize: 14)),
+          ),
         for (var i = 0; i < seances.length; i++)
           EntreeAnimee(
               delaiMs: 60 + (i > 5 ? 5 : i) * 55,
@@ -2742,6 +3098,86 @@ class _SeanceLiveState extends State<SeanceLive> {
     setState(() {});
   }
 
+
+  /// Cocher une série (échauffement compris) ouvre le choix du repos
+  /// (Arsene, 2026-12-19) : défaut, presets configurés, Perso ou sans
+  /// repos. Le choix lance la bulle. Désactivable en Réglages.
+  Future<void> _apresSerieCochee() async {
+    if (!ReglagesRepos.choixAvantLancement) {
+      _lancerRepos(ReglagesRepos.defaut);
+      return;
+    }
+    final choix = await showModalBottomSheet<Object>(
+      context: context,
+      sheetAnimationStyle: styleFeuille,
+      backgroundColor: C.surface,
+      builder: (context) {
+        Widget bouton(Key cle, String label, Object valeur,
+                {bool accent = false}) =>
+            SizedBox(
+              height: 64,
+              child: accent
+                  ? FilledButton(
+                      key: cle,
+                      style: FilledButton.styleFrom(
+                          backgroundColor: C.volt, foregroundColor: C.noir),
+                      onPressed: () => Navigator.pop(context, valeur),
+                      child: Text(label,
+                          style: const TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w900)))
+                  : OutlinedButton(
+                      key: cle,
+                      style: OutlinedButton.styleFrom(
+                          foregroundColor: C.blanc,
+                          side: const BorderSide(color: C.ligne)),
+                      onPressed: () => Navigator.pop(context, valeur),
+                      child: Text(label,
+                          style: const TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w800))),
+            );
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(tr('REPOS APRÈS LA SÉRIE'), style: _label),
+            const SizedBox(height: 16),
+            bouton(const Key('choix-repos-defaut'),
+                '${fmtDuree(ReglagesRepos.defaut)} · ${tr('Défaut')}',
+                ReglagesRepos.defaut,
+                accent: true),
+            const SizedBox(height: 10),
+            Row(children: [
+              for (var i = 0; i < ReglagesRepos.presets.length; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(
+                    child: bouton(Key('choix-repos-preset-$i'),
+                        fmtDuree(ReglagesRepos.presets[i]),
+                        ReglagesRepos.presets[i])),
+              ],
+            ]),
+            const SizedBox(height: 10),
+            Row(children: [
+              Expanded(
+                  child: bouton(const Key('choix-repos-perso'),
+                      tr('Perso'), 'perso')),
+              const SizedBox(width: 10),
+              Expanded(
+                  child: bouton(const Key('choix-repos-sans'),
+                      tr('Sans repos'), 'sans')),
+            ]),
+          ]),
+        );
+      },
+    );
+    if (!mounted || choix == null || choix == 'sans') return;
+    if (choix == 'perso') {
+      final sec =
+          await choisirDuree(context, ReglagesRepos.defaut, 'Repos personnalisé');
+      if (sec != null && mounted) _lancerRepos(sec);
+    } else if (choix is int) {
+      _lancerRepos(choix);
+    }
+  }
+
   /// Terminer la séance demande toujours confirmation (Arsene,
   /// 2026-12-18) : résumé durée/exercices/séries, annuler ne perd rien.
   Future<void> _confirmerTerminer() async {
@@ -2983,10 +3419,9 @@ class _SeanceLiveState extends State<SeanceLive> {
             child: GestureDetector(
               onTap: () {
                 setState(() => s.faite = !s.faite);
-                // Echauffement compris : cocher lance le repos en bulle.
-                if (s.faite) {
-                  _lancerRepos(ReglagesRepos.defaut);
-                }
+                // Echauffement compris : cocher ouvre le choix du repos,
+                // puis le choix lance la bulle (ou direct si réglage off).
+                if (s.faite) _apresSerieCochee();
               },
               child: Container(
                 width: 34,
@@ -3524,9 +3959,29 @@ class _ParametresState extends State<Parametres> {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Text(tr('TIMER DE REPOS'), style: _label)),
             const SizedBox(height: 8),
+            SwitchListTile(
+              key: const Key('reglage-choix-repos'),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              minTileHeight: 56,
+              activeThumbColor: C.volt,
+              title: Text(tr('Choisir le repos après chaque série'),
+                  style: const TextStyle(
+                      color: C.blanc,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700)),
+              subtitle: Text(
+                  tr('Fenêtre défaut / presets / perso, sinon lancement direct'),
+                  style: const TextStyle(color: C.gris, fontSize: 13)),
+              value: ReglagesRepos.choixAvantLancement,
+              onChanged: (v) => setState(() {
+                ReglagesRepos.choixAvantLancement = v;
+                ReglagesRepos.sauver();
+              }),
+            ),
+            const Divider(indent: 20, endIndent: 20),
             _ligne(
                 'Temps par défaut',
-                'Lancé quand tu termines une série (1:30 d\'origine)',
+                'Repos proposé en premier (1:30 d\'origine)',
                 ReglagesRepos.defaut,
                 (v) => ReglagesRepos.defaut = v),
             const Divider(),

@@ -5,6 +5,21 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Signature release (préparée 2026-12-19) : clé normale lue depuis
+// android/key.properties (jamais versionné) ou variables CI
+// KEYSTORE_PATH / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD.
+// Sans clé : fallback signature debug (alpha actuelle). Aucune clé,
+// aucun mot de passe dans le repo. Voir SIGNATURE.md.
+val keyProperties = java.util.Properties()
+val keyPropertiesFile = rootProject.file("key.properties")
+if (keyPropertiesFile.exists()) {
+    keyProperties.load(java.io.FileInputStream(keyPropertiesFile))
+}
+fun secret(nom: String, env: String): String? =
+    keyProperties.getProperty(nom) ?: System.getenv(env)
+val keystorePath = secret("storeFile", "KEYSTORE_PATH")
+val hasReleaseKey = keystorePath != null && file(keystorePath).exists()
+
 android {
     namespace = "com.arsene.muscuapp"
     compileSdk = 37 // requis par flutter_local_notifications 23 (AAR metadata)
@@ -32,11 +47,20 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = file(keystorePath!!)
+                storePassword = secret("storePassword", "KEYSTORE_PASSWORD")
+                keyAlias = secret("keyAlias", "KEY_ALIAS")
+                keyPassword = secret("keyPassword", "KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(
+                if (hasReleaseKey) "release" else "debug")
         }
     }
 }

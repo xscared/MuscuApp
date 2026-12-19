@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- Logo MuscuApp : M géométrique, montants blancs, pointe volt. -->
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M6,88 L6,12 L27,12 L27,88 Z" />
+    <path android:fillColor="#FFFFFF"
+        android:pathData="M73,88 L73,12 L94,12 L94,88 Z" />
+    <path android:fillColor="#D4FF3F"
+        android:pathData="M27,12 L50,54 L73,12 L73,36 L50,78 L27,36 Z" />
+</vector>
