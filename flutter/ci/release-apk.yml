@@ -52,16 +52,20 @@ jobs:
       - name: Signature release (si secret configuré, sinon debug alpha)
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/muscuapp-release.jks"
-            echo "KEYSTORE_PATH=$RUNNER_TEMP/muscuapp-release.jks" >> "$GITHUB_ENV"
-          fi
-      - name: Build APK release (clé normale si secret, sinon debug alpha)
-        env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/muscuapp-release.jks"
+            {
+              echo "storeFile=$RUNNER_TEMP/muscuapp-release.jks"
+              echo "storePassword=$KEYSTORE_PASSWORD"
+              echo "keyAlias=$KEY_ALIAS"
+              echo "keyPassword=$KEY_PASSWORD"
+            } > flutter/android/key.properties
+          fi
+      - name: Build APK release (clé normale si secret, sinon debug alpha)
         working-directory: flutter
         run: flutter build apk --release
       - name: Préparer l'asset et son checksum

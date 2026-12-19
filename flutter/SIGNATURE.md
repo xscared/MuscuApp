@@ -16,7 +16,9 @@ signature ne change pas.
    `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`, puis ajouter au
    workflow (`.github/workflows/release-apk.yml`, à recopier depuis
    `flutter/ci/release-apk.yml`) l'étape qui décode le keystore et
-   exporte `KEYSTORE_PATH`. Le build lira ces variables tout seul.
+   écrit `flutter/android/key.properties` depuis les secrets.
+   `build.gradle.kts` lit ce fichier (pattern officiel Flutter) ;
+   sans lui, fallback debug.
 4. **Attention** : changer de signature = Android refuse la mise à
    jour par-dessus l'alpha debug. Il faudra désinstaller l'alpha
    (exporter le JSON avant pour garder le programme), installer la
