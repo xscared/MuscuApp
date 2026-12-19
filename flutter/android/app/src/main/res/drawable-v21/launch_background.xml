@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Splash MuscuApp : fond noir, logo centré. -->
+<!-- Splash MuscuApp (ancien Android) : fond noir. Le logo centré
+     avec taille explicite est dans drawable/ (API 23+). -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="#0A0A0A" />
-    <item
-        android:width="120dp"
-        android:height="120dp"
-        android:gravity="center"
-        android:drawable="@drawable/ic_logo" />
 </layer-list>
