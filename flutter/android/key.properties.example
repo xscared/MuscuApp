@@ -1,6 +1,6 @@
 # Copier en android/key.properties (jamais versionné) et remplir.
-# Ou en CI : secrets KEYSTORE_PATH / KEYSTORE_PASSWORD / KEY_ALIAS /
-# KEY_PASSWORD, le keystore étant décodé depuis un secret base64.
+# En CI, le workflow reconstruit ce fichier dans le runner depuis les
+# secrets KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD.
 storeFile=/chemin/absolu/muscuapp-release.jks
 storePassword=
 keyAlias=muscuapp
