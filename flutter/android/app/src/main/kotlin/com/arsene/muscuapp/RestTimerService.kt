@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.view.*
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import io.github.d4viddf.hyperisland_kit.HyperAction
 import io.github.d4viddf.hyperisland_kit.HyperIslandNotification
 import io.github.d4viddf.hyperisland_kit.HyperPicture
 import io.github.d4viddf.hyperisland_kit.models.TimerInfo
@@ -193,9 +194,10 @@ class RestTimerService : Service() {
         val remaining = remainingSec()
         val elapsed = (totalSec - remaining).coerceIn(0, totalSec)
         val builder = NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle(title)
-            .setContentText("${fmt(remaining)} $remainingSuffix")
+            .setSmallIcon(R.drawable.ic_timer_hourglass)
+            .setContentTitle(fmt(remaining))
+            .setContentText("$title · ${fmt(remaining)} $remainingSuffix")
+            .setTicker(fmt(remaining))
             .setSubText("MuscuApp")
             .setCategory(NotificationCompat.CATEGORY_STOPWATCH)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -226,13 +228,43 @@ class RestTimerService : Service() {
         try {
             if (HyperIslandNotification.isSupported(this)) {
                 val picKey = "muscu_timer"
-                val timer = TimerInfo(-1, endAt, System.currentTimeMillis(), System.currentTimeMillis())
-                val hyper = HyperIslandNotification.Builder(this, "muscuapp", title)
-                    .setChatInfo(title = title, content = "${fmt(remaining)} $remainingSuffix",
-                        pictureKey = picKey, timer = if (paused) null else timer)
-                    .setBigIslandCountdown(endAt, picKey)
+                val now = System.currentTimeMillis()
+                val effectiveEnd = if (paused) now + pausedRemainingMs else endAt
+                // timerTotal = durée totale (ms), pas un timestamp : sinon
+                // HyperOS ne sait pas synchroniser le décompte de l'île.
+                val timer = TimerInfo(
+                    if (paused) -2 else -1,
+                    effectiveEnd,
+                    totalSec * 1000L,
+                    now
+                )
+                // Le ticker EST le texte de la petite île (capsule) : on y met
+                // le temps restant, pas le libellé « Resting », pour voir le
+                // décompte sans appuyer, comme le chrono natif Xiaomi.
+                // buildNotification() est réémise chaque seconde par le ticker
+                // du service, donc la capsule décompte en direct.
+                val hyper = HyperIslandNotification.Builder(this, "muscuapp", fmt(remaining))
+                    .setChatInfo(title = fmt(remaining), content = title,
+                        pictureKey = picKey, timer = timer)
+                    .setBigIslandCountdown(effectiveEnd, picKey)
                     .setSmallIsland(picKey)
-                    .addPicture(HyperPicture(picKey, this, R.mipmap.ic_launcher))
+                    .addPicture(HyperPicture(picKey, this, R.drawable.ic_timer_hourglass))
+                    .addAction(HyperAction(
+                        "timer_pause_resume",
+                        if (paused) resumeLabel else pauseLabel,
+                        this,
+                        if (paused) R.drawable.ic_timer_play else R.drawable.ic_timer_pause,
+                        serviceIntent(if (paused) ACTION_RESUME else ACTION_PAUSE, 21),
+                        3
+                    ))
+                    .addAction(HyperAction(
+                        "timer_stop",
+                        stopLabel,
+                        this,
+                        R.drawable.ic_timer_close,
+                        serviceIntent(ACTION_STOP, 22),
+                        3
+                    ))
                 builder.addExtras(hyper.buildResourceBundle())
                 val notification = builder.build()
                 notification.extras.putString("miui.focus.param", hyper.buildJsonParam())
