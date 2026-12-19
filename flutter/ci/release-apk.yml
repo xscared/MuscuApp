@@ -6,8 +6,10 @@ name: Release APK MuscuApp
 #
 # Règles de publication :
 # - La version vient de flutter/pubspec.yaml (X.Y.Z+N).
-# - X >= 1 : release stable vX.Y.Z, asset MuscuApp-X.Y.Z.apk,
-#   signature avec la vraie clé obligatoire (secrets GitHub).
+# - X >= 1 : release stable muscuapp-flutter-vX.Y.Z (namespace
+#   distinct des anciennes releases Kotlin v1.0.0 à v1.0.7),
+#   asset MuscuApp-X.Y.Z.apk, signature avec la vraie clé
+#   obligatoire (secrets GitHub).
 # - X = 0 : prerelease vX.Y.Z-alpha, asset MuscuApp-X.Y.Z-alpha.apk,
 #   signature debug pour rester installable par-dessus l'alpha.
 # - Un push ne publie que si la version de pubspec.yaml a changé
@@ -62,10 +64,10 @@ jobs:
 
           if [ "$major" -ge 1 ]; then
             channel="stable"
-            tag="v$version_name"
+            tag="muscuapp-flutter-v$version_name"
             asset="MuscuApp-$version_name.apk"
             prerelease="false"
-            title="MuscuApp $version_name"
+            title="MuscuApp Flutter $version_name"
           else
             channel="alpha"
             tag="v$version_name-alpha"
@@ -352,7 +354,7 @@ jobs:
             cp "flutter/RELEASE-$VERSION_NAME.md" "$notes"
           elif [ "$CHANNEL" = "stable" ]; then
             {
-              printf '# MuscuApp %s\n\n' "$VERSION_NAME"
+              printf '# MuscuApp Flutter %s\n\n' "$VERSION_NAME"
               printf 'Première release stable signée avec la clé release MuscuApp.\n\n'
               printf '## Installation\n\n'
               printf 'Télécharge `%s`, autorise l'\''installation depuis cette source si Android le demande, puis installe.\n\n' "$ASSET"

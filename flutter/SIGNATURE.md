@@ -38,8 +38,11 @@ valide la signature sans créer de release.
 
 La version vient de `flutter/pubspec.yaml` : `version: X.Y.Z+N`.
 
-- `X >= 1` : release stable `vX.Y.Z`, asset
-  `MuscuApp-X.Y.Z.apk`, non-prerelease. Les 4 secrets sont
+- `X >= 1` : release stable `muscuapp-flutter-vX.Y.Z`, asset
+  `MuscuApp-X.Y.Z.apk`, non-prerelease. Le préfixe
+  `muscuapp-flutter-` évite le conflit avec les anciennes releases
+  Kotlin `v1.0.0` à `v1.0.7`, qui restent intactes ; la version
+  affichée par l'app reste `X.Y.Z`. Les 4 secrets sont
   obligatoires ; si l'un manque ou est invalide, le workflow échoue.
   Il n'y a **aucun fallback debug** pour une version 1.x.
 - `X = 0` : prerelease `vX.Y.Z-alpha`, asset
@@ -70,8 +73,8 @@ La version vient de `flutter/pubspec.yaml` : `version: X.Y.Z+N`.
    sans publication (version encore `0.1.2+3`).
 3. Phase 2 : bump `flutter/pubspec.yaml` en `1.0.0+4`, push sur
    `migration/flutter`. Le changement de version déclenche la
-   publication de `v1.0.0` avec `MuscuApp-1.0.0.apk`, signée avec la
-   vraie clé.
+   publication de `muscuapp-flutter-v1.0.0` avec
+   `MuscuApp-1.0.0.apk`, signée avec la vraie clé.
 4. Sur le téléphone : exporter le JSON depuis l'alpha, désinstaller
    l'alpha une seule fois, installer la v1.0.0, réimporter le JSON.
    Android refuse l'installation par-dessus l'alpha debug parce que
@@ -82,8 +85,9 @@ La version vient de `flutter/pubspec.yaml` : `version: X.Y.Z+N`.
 
 À chaque release publiée, incrémenter `versionName` et le `+N`
 (`versionCode`) dans `pubspec.yaml`, par exemple `1.0.1+5` après
-`1.0.0+4`. Ne jamais réutiliser un tag déjà publié ni republier un
-APK avec un `versionCode` inférieur ou égal à celui déjà installé.
+`1.0.0+4`, ce qui donne le tag `muscuapp-flutter-v1.0.1`. Ne jamais
+réutiliser un tag déjà publié ni republier un APK avec un
+`versionCode` inférieur ou égal à celui déjà installé.
 
 ## Local
 
