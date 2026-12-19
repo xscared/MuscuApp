@@ -184,6 +184,12 @@ String tr(String fr) {
 String? _traduireDynamique(String fr, String l) {
   String pick(Map<String, String> m) => m[l]!;
   RegExpMatch? m;
+  m = RegExp(r'^(LUNDI|MARDI|MERCREDI|JEUDI|VENDREDI|SAMEDI|DIMANCHE) : (.+)$')
+      .firstMatch(fr);
+  if (m != null) return '${tr(m.group(1)!)} : ${tr(m.group(2)!)}';
+  m = RegExp(r'^(.+) · (LUNDI|MARDI|MERCREDI|JEUDI|VENDREDI|SAMEDI|DIMANCHE)$')
+      .firstMatch(fr);
+  if (m != null) return '${tr(m.group(1)!)} · ${tr(m.group(2)!)}';
   m = RegExp(r'^Ton programme — (\d+) séances$').firstMatch(fr);
   if (m != null) {
     final mot = pick({
@@ -439,6 +445,77 @@ final _traductions = <String, Map<String, String>>{
   'Réglages': _t('Settings', 'Ajustes', 'Einstellungen', 'Impostazioni'),
   'RÉGLAGES': _t('SETTINGS', 'AJUSTES', 'EINSTELLUNGEN', 'IMPOSTAZIONI'),
   'Langue': _t('Language', 'Idioma', 'Sprache', 'Lingua'),
+  // Thème + jours de séances (2026-12-19)
+  'Thème': _t('Theme', 'Tema', 'Design', 'Tema'),
+  'THÈME': _t('THEME', 'TEMA', 'DESIGN', 'TEMA'),
+  'Système': _t('System', 'Sistema', 'System', 'Sistema'),
+  'Sombre': _t('Dark', 'Oscuro', 'Dunkel', 'Scuro'),
+  'Clair': _t('Light', 'Claro', 'Hell', 'Chiaro'),
+  'Changer le jour':
+      _t('Change day', 'Cambiar el día', 'Tag ändern', 'Cambia giorno'),
+  'JOUR DE LA SÉANCE': _t('WORKOUT DAY', 'DÍA DE LA SESIÓN',
+      'TRAININGSTAG', 'GIORNO DELL’ALLENAMENTO'),
+  'JOUR DANS TON PROGRAMME': _t('DAY IN YOUR PROGRAM',
+      'DÍA EN TU PROGRAMA', 'TAG IN DEINEM PROGRAMM',
+      'GIORNO NEL TUO PROGRAMMA'),
+  'Ce jour est déjà pris': _t('This day is already taken',
+      'Este día ya está ocupado', 'Dieser Tag ist schon belegt',
+      'Questo giorno è già occupato'),
+  'Séance déjà dans ta semaine': _t('Workout already in your week',
+      'Sesión ya en tu semana', 'Training schon in deiner Woche',
+      'Allenamento già nella tua settimana'),
+  'Échanger les jours': _t('Swap days', 'Intercambiar los días',
+      'Tage tauschen', 'Scambia i giorni'),
+  'Les deux séances échangent leur jour': _t(
+      'The two workouts swap days',
+      'Las dos sesiones intercambian su día',
+      'Die beiden Trainings tauschen ihren Tag',
+      'I due allenamenti si scambiano il giorno'),
+  'Remplacer': _t('Replace', 'Reemplazar', 'Ersetzen', 'Sostituisci'),
+  'L’autre séance reste dans ton programme, sans jour fixe': _t(
+      'The other workout stays in your program, without a fixed day',
+      'La otra sesión queda en tu programa, sin día fijo',
+      'Das andere Training bleibt in deinem Programm, ohne festen Tag',
+      'L’altro allenamento resta nel tuo programma, senza giorno fisso'),
+  'Déplacer': _t('Move', 'Mover', 'Verschieben', 'Sposta'),
+  'Elle quitte son jour actuel pour celui-ci': _t(
+      'It leaves its current day for this one',
+      'Deja su día actual por este',
+      'Es verlässt seinen aktuellen Tag für diesen',
+      'Lascia il suo giorno attuale per questo'),
+  'Aussi ce jour': _t('Also this day', 'También este día',
+      'Auch an diesem Tag', 'Anche questo giorno'),
+  'Elle aura lieu les deux jours': _t('It will happen on both days',
+      'Será los dos días', 'Es findet an beiden Tagen statt',
+      'Si farà in entrambi i giorni'),
+  'Sans jour récurrent': _t('No recurring day', 'Sin día recurrente',
+      'Ohne festen Wochentag', 'Senza giorno ricorrente'),
+  'Séance créée à cette date, semaine type inchangée': _t(
+      'Workout created on this date, typical week unchanged',
+      'Sesión creada en esta fecha, semana tipo sin cambios',
+      'Training an diesem Datum erstellt, typische Woche unverändert',
+      'Allenamento creato in questa data, settimana tipo invariata'),
+  'Ne rien changer': _t('Change nothing', 'No cambiar nada',
+      'Nichts ändern', 'Non cambiare nulla'),
+  'Retirer de la semaine type': _t('Remove from typical week',
+      'Quitar de la semana tipo', 'Aus typischer Woche entfernen',
+      'Rimuovi dalla settimana tipo'),
+  'La séance et son historique sont conservés': _t(
+      'The workout and its history are kept',
+      'La sesión y su historial se conservan',
+      'Training und Verlauf bleiben erhalten',
+      'Allenamento e storico vengono conservati'),
+  'Retirée de la semaine type': _t('Removed from typical week',
+      'Quitada de la semana tipo', 'Aus typischer Woche entfernt',
+      'Rimossa dalla settimana tipo'),
+  'Séance déplacée': _t('Workout moved', 'Sesión movida',
+      'Training verschoben', 'Allenamento spostato'),
+  'Placer une séance ce jour': _t('Place a workout on this day',
+      'Colocar una sesión este día', 'Training an diesem Tag platzieren',
+      'Metti un allenamento in questo giorno'),
+  'Sans jour fixe': _t('No fixed day', 'Sin día fijo',
+      'Ohne festen Tag', 'Senza giorno fisso'),
+  'jour libre': _t('free day', 'día libre', 'freier Tag', 'giorno libero'),
   'LANGUE': _t('LANGUAGE', 'IDIOMA', 'SPRACHE', 'LINGUA'),
   'Choisis ta langue': _t('Choose your language', 'Elige tu idioma',
       'Wähle deine Sprache', 'Scegli la tua lingua'),

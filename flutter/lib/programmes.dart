@@ -499,10 +499,10 @@ class _ProgrammesPageState extends State<ProgrammesPage> {
                   backgroundColor: C.surface,
                   selectedColor: C.volt,
                   labelStyle: TextStyle(
-                      color: valeur == v ? C.noir : C.blanc,
+                      color: valeur == v ? C.noirSurVolt : C.blanc,
                       fontWeight: FontWeight.w800,
                       fontSize: 13),
-                  side: const BorderSide(color: C.ligne),
+                  side: BorderSide(color: C.ligne),
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(4)),
                 ),
@@ -515,6 +515,7 @@ class _ProgrammesPageState extends State<ProgrammesPage> {
 
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     final liste = filtres;
     return Scaffold(
       appBar: AppBar(
@@ -530,7 +531,7 @@ class _ProgrammesPageState extends State<ProgrammesPage> {
               niveau = null;
             }),
             child: Text(tr('TOUT'),
-                style: TextStyle(color: C.volt, fontWeight: FontWeight.w900)),
+                style: TextStyle(color: C.voltTexte, fontWeight: FontWeight.w900)),
           ),
         ],
       ),
@@ -646,6 +647,7 @@ class _CartePack extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     return InkWell(
       key: Key('pack-${pack.id}'),
       onTap: onTap,
@@ -665,7 +667,7 @@ class _CartePack extends StatelessWidget {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(tr(pack.titre).toUpperCase(),
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: C.blanc,
                       fontSize: 17,
                       fontWeight: FontWeight.w900)),
@@ -674,19 +676,19 @@ class _CartePack extends StatelessWidget {
                   '${tr(pack.lieu).toUpperCase()} · ${pack.jours} ${tr('J/SEM')} · '
                   '${pack.dureeMin >= 60 ? '${pack.dureeMin ~/ 60} H${pack.dureeMin % 60 == 0 ? '' : ' ${pack.dureeMin % 60}'}' : '${pack.dureeMin} MIN'} · '
                   '${tr(pack.type).toUpperCase()}',
-                  style: const TextStyle(
-                      color: C.volt,
+                  style: TextStyle(
+                      color: C.voltTexte,
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
                       letterSpacing: .8)),
               const SizedBox(height: 5),
               Text(
                   '${tr(pack.description)} ${tr('Niveau :')} ${tr(pack.niveau)}.',
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: C.gris, fontSize: 13, height: 1.4)),
             ]),
           ),
-          const Icon(Icons.chevron_right, color: C.volt),
+          Icon(Icons.chevron_right, color: C.voltTexte),
         ]),
       ),
     );
@@ -707,6 +709,7 @@ class DetailPack extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     const jours = [
       'LUNDI',
       'MARDI',
@@ -731,15 +734,15 @@ class DetailPack extends StatelessWidget {
               '${tr(pack.lieu).toUpperCase()} · ${pack.jours} ${tr('JOURS/SEM')} · '
               '${pack.dureeMin} ${tr('MIN/SÉANCE')} · ${tr(pack.type).toUpperCase()} · '
               '${tr(pack.niveau).toUpperCase()}',
-              style: const TextStyle(
-                  color: C.volt,
+              style: TextStyle(
+                  color: C.voltTexte,
                   fontSize: 12,
                   fontWeight: FontWeight.w800,
                   letterSpacing: .8)),
           const SizedBox(height: 8),
           Text(tr(pack.description),
               style:
-                  const TextStyle(color: C.gris, fontSize: 15, height: 1.45)),
+                  TextStyle(color: C.gris, fontSize: 15, height: 1.45)),
           const SizedBox(height: 18),
           SizedBox(
             height: 54,
@@ -748,7 +751,7 @@ class DetailPack extends StatelessWidget {
               onPressed: () => onAdopter(pack),
               style: FilledButton.styleFrom(
                 backgroundColor: C.volt,
-                foregroundColor: C.noir,
+                foregroundColor: C.noirSurVolt,
                 shape: const RoundedRectangleBorder(
                     borderRadius: BorderRadius.all(Radius.circular(4))),
                 textStyle:
@@ -769,7 +772,7 @@ class DetailPack extends StatelessWidget {
           for (var jour = 1; jour <= 7; jour++) ...[
             const SizedBox(height: 14),
             Text(tr(jours[jour - 1]),
-                style: const TextStyle(
+                style: TextStyle(
                     color: C.blanc,
                     fontSize: 15,
                     fontWeight: FontWeight.w900,
@@ -801,19 +804,19 @@ class DetailPack extends StatelessWidget {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(tr(sp.seance.titre).toUpperCase(),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         color: C.blanc,
                                         fontSize: 17,
                                         fontWeight: FontWeight.w900)),
                                 Text(
                                     tr('${sp.seance.dureeMin} min · repos '
                                         '${sp.seance.reposSec} s entre séries'),
-                                    style: const TextStyle(
-                                        color: C.volt,
+                                    style: TextStyle(
+                                        color: C.voltTexte,
                                         fontSize: 12,
                                         fontWeight: FontWeight.w700)),
                                 Text(tr(sp.seance.muscles),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         color: C.gris, fontSize: 13)),
                               ]),
                         ),
@@ -825,11 +828,11 @@ class DetailPack extends StatelessWidget {
                           child: Row(children: [
                             Expanded(
                                 child: Text(tr(parSlug(e.slug).nom),
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                         color: C.blanc, fontSize: 14))),
                             Text(e.prescription,
-                                style: const TextStyle(
-                                    color: C.volt,
+                                style: TextStyle(
+                                    color: C.voltTexte,
                                     fontWeight: FontWeight.w800)),
                           ]),
                         ),
@@ -844,7 +847,7 @@ class DetailPack extends StatelessWidget {
                               onPressed: () => onLancer(sp.seance),
                               style: FilledButton.styleFrom(
                                 backgroundColor: C.volt,
-                                foregroundColor: C.noir,
+                                foregroundColor: C.noirSurVolt,
                                 shape: const RoundedRectangleBorder(
                                     borderRadius:
                                         BorderRadius.all(Radius.circular(4))),
@@ -863,7 +866,7 @@ class DetailPack extends StatelessWidget {
                               onPressed: () => onAjouter(sp.seance),
                               style: OutlinedButton.styleFrom(
                                 foregroundColor: C.blanc,
-                                side: const BorderSide(color: C.ligne),
+                                side: BorderSide(color: C.ligne),
                                 shape: const RoundedRectangleBorder(
                                     borderRadius:
                                         BorderRadius.all(Radius.circular(4))),

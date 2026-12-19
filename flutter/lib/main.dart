@@ -1,7 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
-import 'package:flutter/services.dart' show rootBundle, HapticFeedback, MethodChannel;
+import 'package:flutter/services.dart'
+    show rootBundle, HapticFeedback, MethodChannel, SystemUiOverlayStyle;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
@@ -15,6 +16,7 @@ part 'sauvegarde.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ReglagesRepos.charger();
+  await ThemeMuscu.charger();
   await Langue.charger();
   await Depart.charger();
   runApp(const MuscuApp());
@@ -23,22 +25,92 @@ Future<void> main() async {
 /// Design system MuscuApp — éditorial sportif noir/blanc/volt.
 /// Visuels: silhouettes pictogramme technique sans visage
 /// (assets/silhouettes/ + vidéos assets/videos/), aucun rendu photo IA.
+///
+/// Thème clair/sombre (Arsene, 2026-12-19) : les noms historiques
+/// sont sémantiques — `noir` = fond, `blanc` = texte principal.
+/// `C.clair` est résolu par MuscuApp (mode + luminosité système) et
+/// PaletteMuscu force le rebuild des écrans quand il change.
+/// Les couleurs fixes ci-dessous servent sur les fonds imposés
+/// (volt néon, image silhouette sombre) dans les deux thèmes.
 abstract final class C {
-  static const noir = Color(0xFF0A0A0A);
-  static const surface = Color(0xFF161616);
-  static const ligne = Color(0xFF262626);
-  static const blanc = Color(0xFFFFFFFF);
-  static const gris = Color(0xFF9B9B9B);
-  static const grisFonce = Color(0xFF5C5C5C);
+  static bool clair = false;
+  static Color get noir =>
+      clair ? const Color(0xFFFFFFFF) : const Color(0xFF0A0A0A); // fond
+  static Color get surface =>
+      clair ? const Color(0xFFF2F2F2) : const Color(0xFF161616);
+  static Color get ligne =>
+      clair ? const Color(0xFFE1E1E1) : const Color(0xFF262626);
+  static Color get blanc =>
+      clair ? const Color(0xFF111111) : const Color(0xFFFFFFFF); // texte
+  static Color get gris =>
+      clair ? const Color(0xFF5F5F5F) : const Color(0xFF9B9B9B);
+  static Color get grisFonce =>
+      clair ? const Color(0xFF8A8A8A) : const Color(0xFF5C5C5C);
+  // Volt néon : fonds d'accent (boutons, chips sélectionnées, barres).
   static const volt = Color(0xFFD4FF3F);
+  // Volt lisible en texte/icône/bordure sur le fond courant : le néon
+  // pur est illisible sur blanc, d'où le vert foncé en thème clair.
+  static Color get voltTexte =>
+      clair ? const Color(0xFF4E7A00) : const Color(0xFFD4FF3F);
+  static const noirSurVolt = Color(0xFF0A0A0A);
+  static const blancSurImage = Color(0xFFFFFFFF);
+  static const grisSurImage = Color(0xFFBDBDBD);
 }
 
-const _label = TextStyle(
-  color: C.gris,
-  fontSize: 11,
-  fontWeight: FontWeight.w700,
-  letterSpacing: 1.6,
-);
+TextStyle get _label => TextStyle(
+      color: C.gris,
+      fontSize: 11,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 1.6,
+    );
+
+/// Choix de thème (Arsene, 2026-12-19) : Système / Sombre / Clair,
+/// dans Réglages, persisté. Défaut sombre : c'est l'apparence
+/// actuelle d'Arsene, on ne la change pas sans son choix.
+class ThemeMuscu {
+  static final mode = ValueNotifier<ThemeMode>(ThemeMode.dark);
+
+  static bool clairEffectif(ThemeMode m, Brightness systeme) => switch (m) {
+        ThemeMode.light => true,
+        ThemeMode.dark => false,
+        ThemeMode.system => systeme == Brightness.light,
+      };
+
+  static Future<void> charger() async {
+    final sp = await SharedPreferences.getInstance();
+    mode.value = switch (sp.getString('theme_mode')) {
+      'system' => ThemeMode.system,
+      'light' => ThemeMode.light,
+      _ => ThemeMode.dark,
+    };
+  }
+
+  static Future<void> choisir(ThemeMode m) async {
+    mode.value = m;
+    final sp = await SharedPreferences.getInstance();
+    await sp.setString(
+        'theme_mode',
+        switch (m) {
+          ThemeMode.system => 'system',
+          ThemeMode.light => 'light',
+          ThemeMode.dark => 'dark',
+        });
+  }
+}
+
+/// Notifie les écrans quand la palette effective change (choix de
+/// thème ou bascule système) : chaque écran appelle
+/// `PaletteMuscu.of(context)` en début de build, car les couleurs
+/// C.* sont lues directement et ne dépendent pas de Theme.of.
+class PaletteMuscu extends InheritedWidget {
+  const PaletteMuscu({super.key, required this.clair, required super.child});
+  final bool clair;
+  static bool of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PaletteMuscu>()?.clair ??
+      C.clair;
+  @override
+  bool updateShouldNotify(PaletteMuscu old) => clair != old.clair;
+}
 
 /// ---------- Motion design (Arsene, 2026-12-18) ----------
 /// Animations courtes (200-600 ms), transform/opacity uniquement,
@@ -93,6 +165,7 @@ class _EntreeAnimeeState extends State<EntreeAnimee>
 
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     final total = widget.dureeMs + widget.delaiMs;
     final anim = CurvedAnimation(
       parent: _c,
@@ -374,14 +447,19 @@ class LogoMuscu extends StatelessWidget {
   const LogoMuscu({super.key, this.taille = 34});
   final double taille;
   @override
-  Widget build(BuildContext context) => SizedBox(
-        width: taille,
-        height: taille,
-        child: CustomPaint(painter: _PeintreLogo()),
-      );
+  Widget build(BuildContext context) {
+    final clair = PaletteMuscu.of(context);
+    return SizedBox(
+      width: taille,
+      height: taille,
+      child: CustomPaint(painter: _PeintreLogo(clair)),
+    );
+  }
 }
 
 class _PeintreLogo extends CustomPainter {
+  _PeintreLogo(this.clair);
+  final bool clair;
   @override
   void paint(Canvas canvas, Size size) {
     final w = size.width, h = size.height;
@@ -394,7 +472,7 @@ class _PeintreLogo extends CustomPainter {
     }
 
     final blanc = Paint()..color = C.blanc;
-    final volt = Paint()..color = C.volt;
+    final volt = Paint()..color = C.voltTexte;
     // Montants gauche/droite, sommets biseautés vers le centre.
     canvas.drawPath(
         poly(const [
@@ -418,7 +496,8 @@ class _PeintreLogo extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _PeintreLogo oldDelegate) =>
+      clair != oldDelegate.clair;
 }
 
 /// Clé navigateur : permet à la bulle (au-dessus des écrans) d'ouvrir
@@ -481,7 +560,7 @@ class _BulleReposState extends State<BulleRepos> {
               Text(tr('REPOS'), style: _label),
               const SizedBox(height: 8),
               Text(fmtDuree(TimerRepos.restant),
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: C.blanc,
                       fontSize: 64,
                       fontWeight: FontWeight.w900,
@@ -505,7 +584,7 @@ class _BulleReposState extends State<BulleRepos> {
                 Expanded(
                     child: FilledButton(
                   style: FilledButton.styleFrom(
-                      backgroundColor: C.volt, foregroundColor: C.noir),
+                      backgroundColor: C.volt, foregroundColor: C.noirSurVolt),
                   onPressed: () {
                     TimerRepos.arreter();
                     Navigator.pop(context);
@@ -524,6 +603,7 @@ class _BulleReposState extends State<BulleRepos> {
 
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     return ValueListenableBuilder<int>(
       valueListenable: TimerRepos.tick,
       builder: (context, _, __) => ValueListenableBuilder<DateTime?>(
@@ -598,18 +678,20 @@ class _BulleReposState extends State<BulleRepos> {
                             CircularProgressIndicator(
                           value: valeur,
                           strokeWidth: 5,
-                          color: C.volt,
+                          color: C.voltTexte,
                           backgroundColor: C.ligne,
                         ),
                       )),
                       Container(
                         width: 62,
                         height: 62,
-                        decoration: const BoxDecoration(
-                            color: C.noir, shape: BoxShape.circle),
+                        decoration: BoxDecoration(
+                            color: C.noir,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: C.ligne)),
                         alignment: Alignment.center,
                         child: Text(pause ? '❚❚' : fmtDuree(TimerRepos.restant),
-                            style: const TextStyle(
+                            style: TextStyle(
                                 color: C.blanc,
                                 fontSize: 18,
                                 fontWeight: FontWeight.w900,
@@ -644,7 +726,7 @@ Future<int?> choisirDuree(BuildContext context, int initial, String titre) {
           Text(tr(titre).toUpperCase(), style: _label),
           const SizedBox(height: 12),
           Text(fmtDuree(sec),
-              style: const TextStyle(
+              style: TextStyle(
                   color: C.blanc,
                   fontSize: 56,
                   fontWeight: FontWeight.w900,
@@ -660,7 +742,7 @@ Future<int?> choisirDuree(BuildContext context, int initial, String titre) {
           FilledButton(
               style: FilledButton.styleFrom(
                   backgroundColor: C.volt,
-                  foregroundColor: C.noir,
+                  foregroundColor: C.noirSurVolt,
                   minimumSize: const Size.fromHeight(52)),
               onPressed: () => Navigator.pop(context, sec),
               child: Text(tr('VALIDER'),
@@ -671,67 +753,135 @@ Future<int?> choisirDuree(BuildContext context, int initial, String titre) {
   );
 }
 
-class MuscuApp extends StatelessWidget {
+ThemeData _themeMuscu(bool clair) {
+  final fond = clair ? const Color(0xFFFFFFFF) : const Color(0xFF0A0A0A);
+  final texte = clair ? const Color(0xFF111111) : const Color(0xFFFFFFFF);
+  final surface = clair ? const Color(0xFFF2F2F2) : const Color(0xFF161616);
+  final ligne = clair ? const Color(0xFFE1E1E1) : const Color(0xFF262626);
+  return ThemeData(
+    useMaterial3: true,
+    brightness: clair ? Brightness.light : Brightness.dark,
+    scaffoldBackgroundColor: fond,
+    canvasColor: fond,
+    colorScheme: clair
+        ? const ColorScheme.light(
+            primary: Color(0xFF4E7A00),
+            onPrimary: Color(0xFFFFFFFF),
+            surface: Color(0xFFFFFFFF),
+            onSurface: Color(0xFF111111),
+          )
+        : const ColorScheme.dark(
+            primary: C.volt,
+            onPrimary: C.noirSurVolt,
+            surface: Color(0xFF0A0A0A),
+            onSurface: Color(0xFFFFFFFF),
+          ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: fond,
+      foregroundColor: texte,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      systemOverlayStyle: clair
+          ? SystemUiOverlayStyle.dark
+          : SystemUiOverlayStyle.light,
+    ),
+    dividerTheme: DividerThemeData(color: ligne, thickness: 1),
+    bottomSheetTheme: BottomSheetThemeData(backgroundColor: surface),
+    dialogTheme: DialogThemeData(backgroundColor: surface),
+    snackBarTheme: SnackBarThemeData(
+        backgroundColor: surface, contentTextStyle: TextStyle(color: texte)),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+          (e) => e.contains(WidgetState.selected) ? C.noirSurVolt : null),
+      trackColor: WidgetStateProperty.resolveWith(
+          (e) => e.contains(WidgetState.selected) ? C.volt : null),
+    ),
+    textSelectionTheme: TextSelectionThemeData(
+        cursorColor: clair ? const Color(0xFF4E7A00) : C.volt),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: fond,
+      indicatorColor: Colors.transparent,
+      labelTextStyle: const WidgetStatePropertyAll(
+        TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+      ),
+    ),
+  );
+}
+
+class MuscuApp extends StatefulWidget {
   const MuscuApp({super.key});
   @override
+  State<MuscuApp> createState() => _MuscuAppState();
+}
+
+class _MuscuAppState extends State<MuscuApp> with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    // Mode Système : suivre le téléphone en direct, sans perdre
+    // la navigation ni une séance en cours (pas de remount).
+    if (ThemeMuscu.mode.value == ThemeMode.system && mounted) {
+      setState(() {});
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<String>(
-      valueListenable: Langue.code,
-      builder: (context, code, _) => MaterialApp(
-        locale: Locale(code),
-        navigatorKey: navigateurMuscu,
-        title: 'MuscuApp',
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          brightness: Brightness.dark,
-          scaffoldBackgroundColor: C.noir,
-          colorScheme: const ColorScheme.dark(
-            primary: C.volt,
-            onPrimary: C.noir,
-            surface: C.noir,
-            onSurface: C.blanc,
-          ),
-          appBarTheme: const AppBarTheme(
-            backgroundColor: C.noir,
-            foregroundColor: C.blanc,
-            elevation: 0,
-            scrolledUnderElevation: 0,
-          ),
-          dividerTheme: const DividerThemeData(color: C.ligne, thickness: 1),
-          navigationBarTheme: const NavigationBarThemeData(
-            backgroundColor: C.noir,
-            indicatorColor: Colors.transparent,
-            labelTextStyle: WidgetStatePropertyAll(
-              TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ),
-        builder: (context, child) => BulleRepos(child: child!),
-        // Transition premier lancement -> accueil : fondu + montée
-        // de l'accueil pendant que l'écran langue s'efface en douceur.
-        home: Builder(
-          builder: (context) => AnimatedSwitcher(
-            duration: reduireMotion(context)
-                ? Duration.zero
-                : const Duration(milliseconds: 560),
-            switchInCurve: Curves.easeOutCubic,
-            switchOutCurve: Curves.easeInCubic,
-            transitionBuilder: (child, animation) => FadeTransition(
-              opacity: animation,
-              child: SlideTransition(
-                position: Tween<Offset>(
-                        begin: const Offset(0, 0.03), end: Offset.zero)
-                    .animate(animation),
-                child: child,
+    PaletteMuscu.of(context);
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: ThemeMuscu.mode,
+      builder: (context, mode, _) {
+        C.clair = ThemeMuscu.clairEffectif(
+            mode, WidgetsBinding.instance.platformDispatcher.platformBrightness);
+        return ValueListenableBuilder<String>(
+          valueListenable: Langue.code,
+          builder: (context, code, _) => MaterialApp(
+            locale: Locale(code),
+            navigatorKey: navigateurMuscu,
+            title: 'MuscuApp',
+            debugShowCheckedModeBanner: false,
+            theme: _themeMuscu(true),
+            darkTheme: _themeMuscu(false),
+            themeMode: mode,
+            builder: (context, child) => PaletteMuscu(
+                clair: C.clair, child: BulleRepos(child: child!)),
+            // Transition premier lancement -> accueil : fondu + montée
+            // de l'accueil pendant que l'écran langue s'efface en douceur.
+            home: Builder(
+              builder: (context) => AnimatedSwitcher(
+                duration: reduireMotion(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 560),
+                switchInCurve: Curves.easeOutCubic,
+                switchOutCurve: Curves.easeInCubic,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: SlideTransition(
+                    position: Tween<Offset>(
+                            begin: const Offset(0, 0.03), end: Offset.zero)
+                        .animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: Langue.premierLancement
+                    ? ChoixLangue(key: ValueKey('langue-$code'))
+                    : Coquille(key: ValueKey('app-$code')),
               ),
             ),
-            child: Langue.premierLancement
-                ? ChoixLangue(key: ValueKey('langue-$code'))
-                : Coquille(key: ValueKey('app-$code')),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -760,6 +910,7 @@ class _ChoixLangueState extends State<ChoixLangue> {
 
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     final entrees = Langue.disponibles.entries.toList();
     return Scaffold(
       body: SafeArea(
@@ -773,7 +924,7 @@ class _ChoixLangueState extends State<ChoixLangue> {
                 child: Row(children: [
                   const LogoMuscu(taille: 38),
                   const SizedBox(width: 12),
-                  const Text('MUSCUAPP',
+                  Text('MUSCUAPP',
                       style: TextStyle(
                           color: C.blanc,
                           fontSize: 17,
@@ -786,14 +937,14 @@ class _ChoixLangueState extends State<ChoixLangue> {
                 delaiMs: 120,
                 dy: 26,
                 child: Text(tr('Choisis ta langue'),
-                    style: const TextStyle(
+                    style: TextStyle(
                         color: C.blanc,
                         fontSize: 32,
                         fontWeight: FontWeight.w900,
                         height: 1)),
               ),
               const SizedBox(height: 8),
-              const EntreeAnimee(
+              EntreeAnimee(
                 delaiMs: 200,
                 child: Text('Choose your language · Elige tu idioma',
                     style: TextStyle(color: C.gris, fontSize: 14)),
@@ -815,7 +966,7 @@ class _ChoixLangueState extends State<ChoixLangue> {
                       onTap: () => _choisir(entrees[i].key),
                       child: Container(
                         height: 52,
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           border: Border(bottom: BorderSide(color: C.ligne)),
                         ),
                         padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -838,7 +989,7 @@ class _ChoixLangueState extends State<ChoixLangue> {
                           ),
                           const Spacer(),
                           Text(entrees[i].key.toUpperCase(),
-                              style: const TextStyle(
+                              style: TextStyle(
                                   color: C.grisFonce,
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
@@ -849,8 +1000,8 @@ class _ChoixLangueState extends State<ChoixLangue> {
                             duration: reduireMotion(context)
                                 ? Duration.zero
                                 : const Duration(milliseconds: 200),
-                            child: const Icon(Icons.check,
-                                size: 18, color: C.volt),
+                            child: Icon(Icons.check,
+                                size: 18, color: C.voltTexte),
                           ),
                         ]),
                       ),
@@ -1253,6 +1404,198 @@ class Seance {
 /// Séance prévue un jour donné, null si repos.
 String? seanceDuJour(DateTime jour) => joursPreferes[jour.weekday];
 
+const joursCourts = ['LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM', 'DIM'];
+const joursLongs = [
+  'LUNDI',
+  'MARDI',
+  'MERCREDI',
+  'JEUDI',
+  'VENDREDI',
+  'SAMEDI',
+  'DIMANCHE'
+];
+
+/// Ce qu'on fait quand on place une séance sur un jour (Arsene,
+/// 2026-12-19 : changer les jours de ses séances, création comprise).
+enum ActionJour {
+  /// Placer sur le jour cible (libre, ou même séance).
+  assigner,
+
+  /// Échanger avec la séance qui occupait le jour cible.
+  echanger,
+
+  /// Prendre le jour cible ; l'autre séance n'est plus récurrente
+  /// ce jour-là (elle reste dans le programme et l'historique).
+  remplacer,
+
+  /// Créer/garder la séance datée sans toucher à la semaine type.
+  aucun,
+
+  /// Retirer la séance de la semaine type (historique conservé).
+  retirer,
+}
+
+class ChoixJour {
+  const ChoixJour(this.action, {this.retirerAnciens = false});
+  final ActionJour action;
+
+  /// Création d'un titre déjà planifié un autre jour : true =
+  /// déplacer (anciens jours libérés), false = aussi ce jour.
+  final bool retirerAnciens;
+}
+
+/// Applique un placement de séance récurrente. Fonction pure,
+/// testée : jamais d'écrasement silencieux, l'appelant a déjà fait
+/// choisir l'action en cas de collision.
+Map<int, String> appliquerJour(
+  Map<int, String> jours,
+  String titre,
+  int jourCible,
+  ChoixJour choix, {
+  int? jourSource,
+}) {
+  final out = {...jours};
+  switch (choix.action) {
+    case ActionJour.aucun:
+      return out;
+    case ActionJour.retirer:
+      if (jourSource != null && out[jourSource] == titre) {
+        out.remove(jourSource);
+      }
+      return out;
+    case ActionJour.echanger:
+      final autre = out[jourCible];
+      if (jourSource != null && autre != null && autre != titre) {
+        out[jourSource] = autre;
+      }
+      out[jourCible] = titre;
+      return out;
+    case ActionJour.assigner:
+    case ActionJour.remplacer:
+      if (jourSource != null &&
+          jourSource != jourCible &&
+          out[jourSource] == titre) {
+        out.remove(jourSource);
+      }
+      if (choix.retirerAnciens) {
+        out.removeWhere((j, t) => t == titre && j != jourCible);
+      }
+      out[jourCible] = titre;
+      return out;
+  }
+}
+
+extension _ChaineVide on String {
+  String ifEmpty(String autre) => isEmpty ? autre : this;
+}
+
+/// Demande quoi faire si le placement crée un conflit, sinon
+/// retourne directement l'assignation. Null = annulé.
+/// - Jour cible occupé par une autre séance : échanger / remplacer
+///   / sans jour récurrent / annuler.
+/// - Titre déjà planifié un autre jour (création) : déplacer /
+///   aussi ce jour / sans jour récurrent / annuler.
+Future<ChoixJour?> demanderChoixJour(
+  BuildContext context,
+  String titre,
+  int jourCible, {
+  int? jourSource,
+  bool creation = false,
+}) async {
+  final occupant = joursPreferes[jourCible];
+  final anciens = [
+    for (final e in joursPreferes.entries)
+      if (e.value == titre && e.key != jourCible && e.key != jourSource) e.key
+  ];
+  if (occupant == titre) return const ChoixJour(ActionJour.assigner);
+  if (occupant == null && (anciens.isEmpty || !creation)) {
+    return const ChoixJour(ActionJour.assigner);
+  }
+  final collision = occupant != null;
+  Widget option(Key cle, String libelle, String sousTitre, ChoixJour? choix,
+          {bool accent = false}) =>
+      ListTile(
+        key: cle,
+        contentPadding: EdgeInsets.zero,
+        minTileHeight: 56,
+        title: Text(tr(libelle),
+            style: TextStyle(
+                color: accent ? C.voltTexte : C.blanc,
+                fontSize: 16,
+                fontWeight: FontWeight.w800)),
+        subtitle: Text(tr(sousTitre),
+            style: TextStyle(color: C.gris, fontSize: 13, height: 1.35)),
+        onTap: () => Navigator.pop(context, choix),
+      );
+  return showModalBottomSheet<ChoixJour>(
+    context: context,
+    sheetAnimationStyle: styleFeuille,
+    backgroundColor: C.surface,
+    builder: (context) => SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+                tr(collision
+                    ? '${joursLongs[jourCible - 1]} : $occupant'
+                    : '$titre · ${joursLongs[anciens.first - 1]}'),
+                style: _label),
+          ),
+          const SizedBox(height: 6),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Text(
+                tr(collision
+                    ? 'Ce jour est déjà pris'
+                    : 'Séance déjà dans ta semaine'),
+                style: TextStyle(
+                    color: C.blanc,
+                    fontSize: 19,
+                    fontWeight: FontWeight.w900)),
+          ),
+          const SizedBox(height: 10),
+          if (collision && jourSource != null)
+            option(
+                const Key('jour-echanger'),
+                'Échanger les jours',
+                'Les deux séances échangent leur jour',
+                const ChoixJour(ActionJour.echanger),
+                accent: true),
+          if (collision)
+            option(
+                const Key('jour-remplacer'),
+                'Remplacer',
+                'L’autre séance reste dans ton programme, sans jour fixe',
+                const ChoixJour(ActionJour.remplacer),
+                accent: jourSource == null),
+          if (!collision) ...[
+            option(
+                const Key('jour-deplacer'),
+                'Déplacer',
+                'Elle quitte son jour actuel pour celui-ci',
+                const ChoixJour(ActionJour.assigner, retirerAnciens: true),
+                accent: true),
+            option(
+                const Key('jour-aussi'),
+                'Aussi ce jour',
+                'Elle aura lieu les deux jours',
+                const ChoixJour(ActionJour.assigner)),
+          ],
+          if (creation)
+            option(
+                const Key('jour-sans-recurrent'),
+                'Sans jour récurrent',
+                'Séance créée à cette date, semaine type inchangée',
+                const ChoixJour(ActionJour.aucun)),
+          option(const Key('jour-annuler'), 'Annuler', 'Ne rien changer', null),
+        ]),
+      ),
+    ),
+  );
+}
+
 /// Petite icône engrenage discrète (Arsene, 2026-12-18) : les réglages
 /// vivent en haut des écrans, plus en bas à droite. Cible 48 dp.
 class BoutonReglages extends StatelessWidget {
@@ -1260,11 +1603,12 @@ class BoutonReglages extends StatelessWidget {
   final VoidCallback onPressed;
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     return IconButton(
       key: const Key('ouvrir-reglages'),
       onPressed: onPressed,
       tooltip: tr('Ouvrir les réglages'),
-      icon: const Icon(Icons.settings_outlined, size: 20, color: C.gris),
+      icon: Icon(Icons.settings_outlined, size: 20, color: C.gris),
       constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
       padding: EdgeInsets.zero,
       visualDensity: VisualDensity.compact,
@@ -1420,22 +1764,22 @@ class _CoquilleState extends State<Coquille> {
           backgroundColor: C.surface,
           title: Text(tr('Importer ce programme ?'),
               style:
-                  const TextStyle(color: C.blanc, fontWeight: FontWeight.w900)),
+                  TextStyle(color: C.blanc, fontWeight: FontWeight.w900)),
           content: Text(
               '${resultat.source}\n${resultat.seances.length} ${tr('séances')} : '
               '${resultat.seances.map((x) => x.titre).join(', ')}',
-              style: const TextStyle(color: C.gris, height: 1.45)),
+              style: TextStyle(color: C.gris, height: 1.45)),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context, false),
                 child: Text(tr('ANNULER'),
-                    style: const TextStyle(
+                    style: TextStyle(
                         color: C.gris, fontWeight: FontWeight.w800))),
             FilledButton(
                 key: const Key('depart-import-confirmer'),
                 onPressed: () => Navigator.pop(context, true),
                 style: FilledButton.styleFrom(
-                    backgroundColor: C.volt, foregroundColor: C.noir),
+                    backgroundColor: C.volt, foregroundColor: C.noirSurVolt),
                 child: Text(tr('IMPORTER'),
                     style: const TextStyle(fontWeight: FontWeight.w900))),
           ],
@@ -1449,7 +1793,7 @@ class _CoquilleState extends State<Coquille> {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           backgroundColor: C.surface,
           content: Text(e.message,
-              style: const TextStyle(color: C.blanc))));
+              style: TextStyle(color: C.blanc))));
     }
   }
 
@@ -1468,7 +1812,7 @@ class _CoquilleState extends State<Coquille> {
                     onPressed: onTap,
                     style: FilledButton.styleFrom(
                         backgroundColor: C.volt,
-                        foregroundColor: C.noir,
+                        foregroundColor: C.noirSurVolt,
                         alignment: Alignment.centerLeft,
                         padding: const EdgeInsets.symmetric(horizontal: 18)),
                     child: Row(children: [
@@ -1491,11 +1835,11 @@ class _CoquilleState extends State<Coquille> {
                     onPressed: onTap,
                     style: OutlinedButton.styleFrom(
                         foregroundColor: C.blanc,
-                        side: const BorderSide(color: C.ligne),
+                        side: BorderSide(color: C.ligne),
                         alignment: Alignment.centerLeft,
                         padding: const EdgeInsets.symmetric(horizontal: 18)),
                     child: Row(children: [
-                      Icon(icone, size: 26, color: C.volt),
+                      Icon(icone, size: 26, color: C.voltTexte),
                       const SizedBox(width: 14),
                       Expanded(
                           child: Column(
@@ -1506,7 +1850,7 @@ class _CoquilleState extends State<Coquille> {
                                 style: const TextStyle(
                                     fontSize: 17, fontWeight: FontWeight.w900)),
                             Text(tr(sousTitre),
-                                style: const TextStyle(
+                                style: TextStyle(
                                     fontSize: 13, color: C.gris)),
                           ])),
                     ])),
@@ -1522,7 +1866,7 @@ class _CoquilleState extends State<Coquille> {
                 Row(children: [
                   const LogoMuscu(taille: 38),
                   const SizedBox(width: 12),
-                  const Text('MUSCUAPP',
+                  Text('MUSCUAPP',
                       style: TextStyle(
                           color: C.blanc,
                           fontSize: 17,
@@ -1531,7 +1875,7 @@ class _CoquilleState extends State<Coquille> {
                 ]),
                 const Spacer(),
                 Text(tr('Par où commencer ?'),
-                    style: const TextStyle(
+                    style: TextStyle(
                         color: C.blanc,
                         fontSize: 34,
                         fontWeight: FontWeight.w900,
@@ -1539,7 +1883,7 @@ class _CoquilleState extends State<Coquille> {
                 const SizedBox(height: 10),
                 Text(
                     tr('Aucun programme imposé : choisis ton point de départ.'),
-                    style: const TextStyle(color: C.gris, fontSize: 15)),
+                    style: TextStyle(color: C.gris, fontSize: 15)),
                 const SizedBox(height: 26),
                 option(const Key('depart-zero'), Icons.add_circle_outline,
                     'Partir de zéro', 'Crée tes séances une par une',
@@ -1557,19 +1901,189 @@ class _CoquilleState extends State<Coquille> {
     );
   }
 
-  /// Bouton « + Nouvelle séance » : création libre ou depuis un modèle.
-  Future<void> _nouvelleSeance() async {
-    final creee = await Navigator.push<Seance>(
+  void _messageJour(String texte) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      backgroundColor: C.surface,
+      content: Text(texte, style: TextStyle(color: C.blanc)),
+    ));
+  }
+
+  /// Bouton « + Nouvelle séance » : création libre ou depuis un
+  /// modèle, avec choix du jour dans la semaine (Arsene, 2026-12-19).
+  /// [jourInitial] vient du jour sélectionné au Calendrier.
+  Future<void> _nouvelleSeance({int? jourInitial}) async {
+    final resultat = await Navigator.push<ResultatNouvelleSeance>(
       context,
       RouteMuscu(
           builder: (_) => NouvelleSeance(
+              jourInitial: jourInitial,
               onLancerSuggestion: _lancerSuggestion,
               onAjouterSuggestion: _ajouterSuggestion)),
     );
-    if (creee != null && mounted) {
-      setState(() => seances.insert(0, creee));
-      await _sauverSeancesPerso();
+    if (resultat == null || !mounted) return;
+    setState(() {
+      seances.insert(0, resultat.seance);
+      joursPreferes = appliquerJour(joursPreferes, resultat.seance.titre,
+          resultat.jour, resultat.choix);
+    });
+    await _sauverSeancesPerso();
+    if (resultat.choix.action != ActionJour.aucun) {
+      _messageJour(tr('« ${resultat.seance.titre} » ajoutée le '
+          '${joursCourts[resultat.jour - 1]} à ton programme.'));
     }
+  }
+
+  /// Changer le jour d'une séance récurrente existante (depuis
+  /// l'Accueil ou la semaine type du Calendrier). Collision =
+  /// choix explicite échanger/remplacer, jamais d'écrasement.
+  Future<void> _changerJourSeance(String titre, int jourSource) async {
+    final cible = await showModalBottomSheet<int>(
+      context: context,
+      sheetAnimationStyle: styleFeuille,
+      backgroundColor: C.surface,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(tr('JOUR DE LA SÉANCE'), style: _label),
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(tr(titre).toUpperCase(),
+                  style: TextStyle(
+                      color: C.blanc,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w900)),
+            ),
+            const SizedBox(height: 10),
+            for (var i = 1; i <= 7; i++)
+              ListTile(
+                key: Key('changer-jour-$i'),
+                contentPadding: EdgeInsets.zero,
+                minTileHeight: 52,
+                title: Text(tr(joursLongs[i - 1]),
+                    style: TextStyle(
+                        color: i == jourSource ? C.voltTexte : C.blanc,
+                        fontWeight: FontWeight.w800)),
+                trailing: i == jourSource
+                    ? Icon(Icons.check, size: 18, color: C.voltTexte)
+                    : Text(joursPreferes[i] ?? tr('Repos'),
+                        style: TextStyle(
+                            color: joursPreferes[i] == null
+                                ? C.grisFonce
+                                : C.gris,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700)),
+                onTap: () => Navigator.pop(context, i),
+              ),
+            ListTile(
+              key: const Key('retirer-jour'),
+              contentPadding: EdgeInsets.zero,
+              minTileHeight: 52,
+              title: Text(tr('Retirer de la semaine type'),
+                  style: TextStyle(
+                      color: C.gris,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700)),
+              subtitle: Text(tr('La séance et son historique sont conservés'),
+                  style: TextStyle(color: C.grisFonce, fontSize: 13)),
+              onTap: () => Navigator.pop(context, 0),
+            ),
+          ]),
+        ),
+      ),
+    );
+    if (cible == null || !mounted || cible == jourSource) return;
+    if (cible == 0) {
+      setState(() => joursPreferes = appliquerJour(joursPreferes, titre,
+          jourSource, const ChoixJour(ActionJour.retirer),
+          jourSource: jourSource));
+      await _sauverSeancesPerso();
+      _messageJour('${tr('Retirée de la semaine type')} : ${tr(titre)}');
+      return;
+    }
+    final choix =
+        await demanderChoixJour(context, titre, cible, jourSource: jourSource);
+    if (choix == null || !mounted) return;
+    setState(() => joursPreferes = appliquerJour(
+        joursPreferes, titre, cible, choix,
+        jourSource: jourSource));
+    await _sauverSeancesPerso();
+    _messageJour(
+        '${tr('Séance déplacée')} : ${tr(titre)} — ${tr(joursLongs[cible - 1])}');
+  }
+
+  /// Jour de repos touché dans la semaine type : y placer une
+  /// séance existante (déplacée depuis son jour actuel si besoin).
+  Future<void> _assignerJour(int jourCible) async {
+    final titres = <String>{
+      ...joursPreferes.values,
+      for (final s in seances) s.titre,
+    }.toList();
+    if (titres.isEmpty) {
+      await _nouvelleSeance(jourInitial: jourCible);
+      return;
+    }
+    final titre = await showModalBottomSheet<String>(
+      context: context,
+      sheetAnimationStyle: styleFeuille,
+      backgroundColor: C.surface,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                  '${tr(joursLongs[jourCible - 1])} · ${tr('REPOS')}',
+                  style: _label),
+            ),
+            const SizedBox(height: 6),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(tr('Placer une séance ce jour'),
+                  style: TextStyle(
+                      color: C.blanc,
+                      fontSize: 19,
+                      fontWeight: FontWeight.w900)),
+            ),
+            const SizedBox(height: 10),
+            for (final t in titres)
+              ListTile(
+                key: Key('assigner-$t'),
+                contentPadding: EdgeInsets.zero,
+                minTileHeight: 52,
+                title: Text(tr(t),
+                    style: TextStyle(
+                        color: C.blanc, fontWeight: FontWeight.w800)),
+                trailing: Text(
+                    joursPreferes.entries
+                            .where((e) => e.value == t)
+                            .map((e) => tr(joursCourts[e.key - 1]))
+                            .join(' · ')
+                        .ifEmpty(tr('Sans jour fixe')),
+                    style: TextStyle(color: C.gris, fontSize: 13)),
+                onTap: () => Navigator.pop(context, t),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (titre == null || !mounted) return;
+    final source = joursPreferes.entries
+        .where((e) => e.value == titre)
+        .map((e) => e.key)
+        .firstOrNull;
+    setState(() => joursPreferes = appliquerJour(joursPreferes, titre,
+        jourCible, const ChoixJour(ActionJour.assigner),
+        jourSource: source));
+    await _sauverSeancesPerso();
+    _messageJour(
+        '${tr('Séance déplacée')} : ${tr(titre)} — ${tr(joursLongs[jourCible - 1])}');
   }
 
   Future<void> _demarrerSeance(Seance modele) async {
@@ -1637,13 +2151,13 @@ class _CoquilleState extends State<Coquille> {
               key: Key('suggestion-jour-$i'),
               contentPadding: EdgeInsets.zero,
               title: Text(tr(joursLongs[i - 1]),
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: C.blanc, fontWeight: FontWeight.w800)),
               trailing: Text(
                   joursPreferes[i] ??
                       (i == DateTime.now().weekday ? tr('AUJOURD’HUI') : ''),
-                  style: const TextStyle(
-                      color: C.volt,
+                  style: TextStyle(
+                      color: C.voltTexte,
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1)),
@@ -1653,11 +2167,18 @@ class _CoquilleState extends State<Coquille> {
       ),
     );
     if (jour == null || !mounted) return;
+    final choix = await demanderChoixJour(context, suggestion.titre, jour,
+        creation: true);
+    if (choix == null || !mounted) return;
     final now = DateTime.now();
     var delta = jour - now.weekday;
     if (delta < 0) delta += 7;
     final date = DateTime(now.year, now.month, now.day + delta);
-    setState(() => seances.insert(0, suggestion.versSeance(date)));
+    setState(() {
+      seances.insert(0, suggestion.versSeance(date));
+      joursPreferes =
+          appliquerJour(joursPreferes, suggestion.titre, jour, choix);
+    });
     await _sauverSeancesPerso();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -1665,7 +2186,7 @@ class _CoquilleState extends State<Coquille> {
         content: Text(
             tr('« ${suggestion.titre} » ajoutée le '
                 '${jours[jour - 1]} à ton programme.'),
-            style: const TextStyle(color: C.blanc)),
+            style: TextStyle(color: C.blanc)),
       ));
     }
   }
@@ -1703,13 +2224,13 @@ class _CoquilleState extends State<Coquille> {
         backgroundColor: C.surface,
         title: Text(tr('Adopter « ${pack.titre} » ?'),
             style:
-                const TextStyle(color: C.blanc, fontWeight: FontWeight.w900)),
+                TextStyle(color: C.blanc, fontWeight: FontWeight.w900)),
         content: Text(
             tr('${pack.jours} séances/semaine (${pack.seances.map((x) => joursLongs[x.jour - 1]).join(', ')}), '
                 '${pack.dureeMin} min par séance.\n\n'
                 'Ton programme perso Haut / Bas est conservé : le pack '
                 's’ajoute à ton programme, il ne l’écrase pas.'),
-            style: const TextStyle(color: C.gris, height: 1.45)),
+            style: TextStyle(color: C.gris, height: 1.45)),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -1720,7 +2241,7 @@ class _CoquilleState extends State<Coquille> {
               key: const Key('pack-confirmer-adoption'),
               onPressed: () => Navigator.pop(context, true),
               style: FilledButton.styleFrom(
-                  backgroundColor: C.volt, foregroundColor: C.noir),
+                  backgroundColor: C.volt, foregroundColor: C.noirSurVolt),
               child: Text(tr('ADOPTER LE PACK'),
                   style: TextStyle(fontWeight: FontWeight.w900))),
         ],
@@ -1742,7 +2263,7 @@ class _CoquilleState extends State<Coquille> {
         backgroundColor: C.surface,
         content: Text(
             tr('Pack « ${pack.titre} » adopté : ${ajoutees.length} séances ajoutées à ton programme.'),
-            style: const TextStyle(color: C.blanc)),
+            style: TextStyle(color: C.blanc)),
       ));
     }
   }
@@ -1780,12 +2301,15 @@ class _CoquilleState extends State<Coquille> {
 
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     if (_afficherDepart) return _ecranDepart();
     final pages = [
       Accueil(
           seances: seances,
+          maintenant: widget.maintenant,
           onDemarrer: _demarrer,
-          onNouvelle: _nouvelleSeance,
+          onNouvelle: () => _nouvelleSeance(),
+          onChangerJour: _changerJourSeance,
           onOuvrir: _demarrerSeance,
           onLancerSuggestion: _lancerSuggestion,
           onAjouterSuggestion: _ajouterSuggestion,
@@ -1794,7 +2318,9 @@ class _CoquilleState extends State<Coquille> {
       Bibliotheque(onReglages: _ouvrirReglages),
       Calendrier(
           seances: seances,
-          onNouvelle: _nouvelleSeance,
+          onNouvelle: (jour) => _nouvelleSeance(jourInitial: jour),
+          onChangerJour: _changerJourSeance,
+          onAssignerJour: _assignerJour,
           onLancerSuggestion: _lancerSuggestion,
           onAjouterSuggestion: _ajouterSuggestion,
           onReglages: _ouvrirReglages),
@@ -1850,8 +2376,8 @@ class _CoquilleState extends State<Coquille> {
                 padding: const EdgeInsets.only(bottom: 7),
                 child: Text(tr('COMMENCER'),
                     maxLines: 1,
-                    style: const TextStyle(
-                        color: C.volt,
+                    style: TextStyle(
+                        color: C.voltTexte,
                         fontSize: 10,
                         fontWeight: FontWeight.w900,
                         letterSpacing: .6)),
@@ -1888,7 +2414,7 @@ class _CoquilleState extends State<Coquille> {
                       : const Duration(milliseconds: 220),
                   curve: Curves.easeOutCubic,
                   child: Icon(actif ? on : off,
-                      size: 23, color: actif ? C.volt : C.grisFonce),
+                      size: 23, color: actif ? C.voltTexte : C.grisFonce),
                 ),
                 const SizedBox(height: 4),
                 Text(tr(label),
@@ -1923,7 +2449,7 @@ class _CoquilleState extends State<Coquille> {
           onPressed: _demarrerCentre,
           tooltip: tr(repos ? 'Choisis une séance' : 'COMMENCER LA SÉANCE'),
           backgroundColor: C.volt,
-          foregroundColor: C.noir,
+          foregroundColor: C.noirSurVolt,
           elevation: 4,
           shape: const CircleBorder(),
           child: const Icon(Icons.play_arrow, size: 30),
@@ -1968,7 +2494,7 @@ class _CoquilleState extends State<Coquille> {
             Align(
               alignment: Alignment.centerLeft,
               child: Text(tr('Choisis une séance'),
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: C.blanc,
                       fontSize: 19,
                       fontWeight: FontWeight.w900)),
@@ -1980,9 +2506,9 @@ class _CoquilleState extends State<Coquille> {
                 contentPadding: EdgeInsets.zero,
                 minTileHeight: 52,
                 title: Text(tr(t),
-                    style: const TextStyle(
+                    style: TextStyle(
                         color: C.blanc, fontWeight: FontWeight.w800)),
-                trailing: const Icon(Icons.play_arrow, color: C.volt, size: 20),
+                trailing: Icon(Icons.play_arrow, color: C.voltTexte, size: 20),
                 onTap: () => Navigator.pop(context, t),
               ),
             ListTile(
@@ -1990,9 +2516,9 @@ class _CoquilleState extends State<Coquille> {
               contentPadding: EdgeInsets.zero,
               minTileHeight: 52,
               title: Text(tr('NOUVELLE SÉANCE'),
-                  style: const TextStyle(
-                      color: C.volt, fontWeight: FontWeight.w800)),
-              trailing: const Icon(Icons.add, color: C.volt, size: 20),
+                  style: TextStyle(
+                      color: C.voltTexte, fontWeight: FontWeight.w800)),
+              trailing: Icon(Icons.add, color: C.voltTexte, size: 20),
               onTap: () => Navigator.pop(context, '__nouvelle__'),
             ),
           ]),
@@ -2044,16 +2570,20 @@ class Accueil extends StatelessWidget {
   const Accueil(
       {super.key,
       required this.seances,
+      this.maintenant,
       required this.onDemarrer,
       required this.onNouvelle,
+      required this.onChangerJour,
       required this.onOuvrir,
       required this.onLancerSuggestion,
       required this.onAjouterSuggestion,
       required this.onProgrammes,
       required this.onReglages});
   final List<Seance> seances;
+  final DateTime? maintenant;
   final VoidCallback onDemarrer;
   final VoidCallback onNouvelle;
+  final void Function(String titre, int jourSource) onChangerJour;
   final void Function(Seance) onOuvrir;
   final void Function(SuggestionSeance) onLancerSuggestion;
   final void Function(SuggestionSeance) onAjouterSuggestion;
@@ -2062,6 +2592,7 @@ class Accueil extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     return ListView(
       padding: EdgeInsets.zero,
       children: [
@@ -2073,7 +2604,7 @@ class Accueil extends StatelessWidget {
               const LogoMuscu(taille: 30),
               const SizedBox(width: 10),
               Text(tr('MUSCU'),
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: C.blanc,
                       fontSize: 17,
                       fontWeight: FontWeight.w900,
@@ -2129,21 +2660,25 @@ class Accueil extends StatelessWidget {
                     delaiMs: 180,
                     dy: 14,
                     child: Text(
-                        '${tr('AUJOURD’HUI')} · ${tr(joursPreferes[DateTime.now().weekday] ?? 'REPOS')}'
+                        '${tr('AUJOURD’HUI')} · ${tr(joursPreferes[(maintenant ?? DateTime.now()).weekday] ?? 'REPOS')}'
                             .toUpperCase(),
-                        style: _label),
+                        style: const TextStyle(
+                            color: C.grisSurImage,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.6)),
                   ),
                   const SizedBox(height: 8),
                   EntreeAnimee(
                     delaiMs: 260,
                     dy: 30,
                     child: Text(
-                        tr(joursPreferes[DateTime.now().weekday] ??
+                        tr(joursPreferes[(maintenant ?? DateTime.now()).weekday] ??
                                 (seances.isEmpty ? 'À toi de jouer' : 'Repos'))
                             .toUpperCase()
                             .replaceAll(' ', '\n'),
-                        style: TextStyle(
-                            color: C.blanc,
+                        style: const TextStyle(
+                            color: C.blancSurImage,
                             fontSize: 56,
                             fontWeight: FontWeight.w900,
                             letterSpacing: -1,
@@ -2157,7 +2692,7 @@ class Accueil extends StatelessWidget {
                             ? 'Crée ta première séance ou choisis un programme'
                             : 'Ton programme — ${seances.length} séances'),
                         style:
-                            TextStyle(color: Color(0xFFD8D8D8), fontSize: 14)),
+                            TextStyle(color: C.grisSurImage, fontSize: 14)),
                   ),
                   const SizedBox(height: 18),
                   EntreeAnimee(
@@ -2170,7 +2705,7 @@ class Accueil extends StatelessWidget {
                         onPressed: onDemarrer,
                         style: FilledButton.styleFrom(
                           backgroundColor: C.volt,
-                          foregroundColor: C.noir,
+                          foregroundColor: C.noirSurVolt,
                           shape: const RoundedRectangleBorder(
                               borderRadius:
                                   BorderRadius.all(Radius.circular(4))),
@@ -2200,8 +2735,8 @@ class Accueil extends StatelessWidget {
                 icon: const Icon(Icons.add, size: 20),
                 label: Text(tr('NOUVELLE SÉANCE')),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: C.volt,
-                  side: const BorderSide(color: C.volt, width: 1.4),
+                  foregroundColor: C.voltTexte,
+                  side: BorderSide(color: C.voltTexte, width: 1.4),
                   shape: const RoundedRectangleBorder(
                       borderRadius: BorderRadius.all(Radius.circular(4))),
                   textStyle: const TextStyle(
@@ -2229,7 +2764,7 @@ class Accueil extends StatelessWidget {
                 style: FilledButton.styleFrom(
                   backgroundColor: C.surface,
                   foregroundColor: C.blanc,
-                  side: const BorderSide(color: C.ligne, width: 1.2),
+                  side: BorderSide(color: C.ligne, width: 1.2),
                   shape: const RoundedRectangleBorder(
                       borderRadius: BorderRadius.all(Radius.circular(4))),
                   textStyle: const TextStyle(
@@ -2248,9 +2783,12 @@ class Accueil extends StatelessWidget {
             children: [
               Flexible(child: Text(tr('TON PROGRAMME'), style: _label)),
               if (joursPreferes.isNotEmpty)
-                Text(tr('MAR · MER · VEN · SAM'),
+                Text(
+                    (joursPreferes.keys.toList()..sort())
+                        .map((j) => tr(joursCourts[j - 1]))
+                        .join(' · '),
                   style: TextStyle(
-                      color: C.volt,
+                      color: C.voltTexte,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.6)),
@@ -2261,7 +2799,7 @@ class Accueil extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
             child: Text(tr('Aucune séance pour le moment.'),
-                style: const TextStyle(color: C.gris, fontSize: 14)),
+                style: TextStyle(color: C.gris, fontSize: 14)),
           ),
         for (var i = 0; i < seances.length; i++)
           EntreeAnimee(
@@ -2295,7 +2833,7 @@ class Accueil extends StatelessWidget {
     return InkWell(
       onTap: () => onOuvrir(s),
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: C.ligne)),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -2307,7 +2845,7 @@ class Accueil extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(tr('${s.date.day}'),
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: C.blanc,
                           fontSize: 24,
                           fontWeight: FontWeight.w800,
@@ -2321,7 +2859,7 @@ class Accueil extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(tr(s.titre).toUpperCase(),
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: C.blanc,
                           fontSize: 16,
                           fontWeight: FontWeight.w800,
@@ -2329,11 +2867,38 @@ class Accueil extends StatelessWidget {
                   const SizedBox(height: 3),
                   Text(
                       tr('${s.exercices.length} exercices · ${s.dureeMin} min'),
-                      style: const TextStyle(color: C.gris, fontSize: 13)),
+                      style: TextStyle(color: C.gris, fontSize: 13)),
+                  if (joursPreferes.values.contains(s.titre)) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                        joursPreferes.entries
+                            .where((e) => e.value == s.titre)
+                            .map((e) => tr(joursLongs[e.key - 1]))
+                            .join(' · '),
+                        style: TextStyle(
+                            color: C.voltTexte,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2)),
+                  ],
                 ],
               ),
             ),
-            const Icon(Icons.play_arrow, color: C.volt, size: 22),
+            if (joursPreferes.values.contains(s.titre))
+              IconButton(
+                key: Key('accueil-changer-jour-${s.titre}'),
+                tooltip: tr('Changer le jour'),
+                icon: Icon(Icons.calendar_month_outlined,
+                    color: C.gris, size: 20),
+                constraints:
+                    const BoxConstraints(minWidth: 48, minHeight: 48),
+                onPressed: () => onChangerJour(
+                    s.titre,
+                    joursPreferes.entries
+                        .firstWhere((e) => e.value == s.titre)
+                        .key),
+              ),
+            Icon(Icons.play_arrow, color: C.voltTexte, size: 22),
           ],
         ),
       ),
@@ -2350,6 +2915,7 @@ class SectionSuggestions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     final now = DateTime.now();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
@@ -2360,7 +2926,7 @@ class SectionSuggestions extends StatelessWidget {
             Flexible(child: Text(tr('SUGGESTIONS'), style: _label)),
             Text(tr('PRÊTES À LANCER'),
                 style: TextStyle(
-                    color: C.volt,
+                    color: C.voltTexte,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 1.6)),
@@ -2370,7 +2936,7 @@ class SectionSuggestions extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
         child: Text(tr(texteContexteSuggestions(now)),
-            style: const TextStyle(color: C.gris, fontSize: 13, height: 1.4)),
+            style: TextStyle(color: C.gris, fontSize: 13, height: 1.4)),
       ),
       for (var i = 0; i < suggestionsOrdonnees(now).length; i++)
         EntreeAnimee(
@@ -2400,6 +2966,7 @@ class CarteSuggestion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     return Container(
       margin: const EdgeInsets.fromLTRB(20, 0, 20, 14),
       padding: const EdgeInsets.all(16),
@@ -2417,7 +2984,7 @@ class CarteSuggestion extends StatelessWidget {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(tr(suggestion.titre).toUpperCase(),
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: C.blanc,
                       fontSize: 20,
                       fontWeight: FontWeight.w900,
@@ -2426,18 +2993,18 @@ class CarteSuggestion extends StatelessWidget {
               Text(
                   '${suggestion.dureeMin} MIN · '
                   '${tr(suggestion.niveau).toUpperCase()}',
-                  style: const TextStyle(
-                      color: C.volt,
+                  style: TextStyle(
+                      color: C.voltTexte,
                       fontSize: 11,
                       fontWeight: FontWeight.w700,
                       letterSpacing: 1.2)),
               const SizedBox(height: 4),
               Text(tr(suggestion.muscles),
-                  style: const TextStyle(color: C.gris, fontSize: 13)),
+                  style: TextStyle(color: C.gris, fontSize: 13)),
               if (badge != null) ...[
                 const SizedBox(height: 6),
                 Text(tr(badge!),
-                    style: const TextStyle(
+                    style: TextStyle(
                         color: C.blanc,
                         fontSize: 10,
                         fontWeight: FontWeight.w800,
@@ -2455,10 +3022,10 @@ class CarteSuggestion extends StatelessWidget {
             child: Row(children: [
               Expanded(
                   child: Text(tr(parSlug(e.slug).nom),
-                      style: const TextStyle(color: C.blanc, fontSize: 14))),
+                      style: TextStyle(color: C.blanc, fontSize: 14))),
               Text(e.prescription,
-                  style: const TextStyle(
-                      color: C.volt,
+                  style: TextStyle(
+                      color: C.voltTexte,
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
                       fontFeatures: [FontFeature.tabularFigures()])),
@@ -2474,7 +3041,7 @@ class CarteSuggestion extends StatelessWidget {
                 onPressed: onLancer,
                 style: FilledButton.styleFrom(
                   backgroundColor: C.volt,
-                  foregroundColor: C.noir,
+                  foregroundColor: C.noirSurVolt,
                   shape: const RoundedRectangleBorder(
                       borderRadius: BorderRadius.all(Radius.circular(4))),
                   textStyle: const TextStyle(
@@ -2493,7 +3060,7 @@ class CarteSuggestion extends StatelessWidget {
                 onPressed: onAjouter,
                 style: OutlinedButton.styleFrom(
                   foregroundColor: C.blanc,
-                  side: const BorderSide(color: C.ligne, width: 1.2),
+                  side: BorderSide(color: C.ligne, width: 1.2),
                   shape: const RoundedRectangleBorder(
                       borderRadius: BorderRadius.all(Radius.circular(4))),
                   padding: const EdgeInsets.symmetric(horizontal: 6),
@@ -2521,6 +3088,7 @@ class SuggestionsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     return Scaffold(
       appBar: AppBar(
         title: Text(tr('SUGGESTIONS'),
@@ -2543,9 +3111,20 @@ class SuggestionsPage extends StatelessWidget {
 // ---------- Nouvelle séance ----------
 /// Création d'une séance : libre ou depuis un modèle (Haut 1, Bas 1…),
 /// nom, jour, exercices choisis dans la bibliothèque.
+class ResultatNouvelleSeance {
+  const ResultatNouvelleSeance(this.seance, this.jour, this.choix);
+  final Seance seance;
+  final int jour; // jour ISO choisi dans la semaine
+  final ChoixJour choix;
+}
+
 class NouvelleSeance extends StatefulWidget {
   const NouvelleSeance(
-      {super.key, this.onLancerSuggestion, this.onAjouterSuggestion});
+      {super.key,
+      this.jourInitial,
+      this.onLancerSuggestion,
+      this.onAjouterSuggestion});
+  final int? jourInitial;
   final void Function(SuggestionSeance)? onLancerSuggestion;
   final void Function(SuggestionSeance)? onAjouterSuggestion;
   @override
@@ -2555,7 +3134,7 @@ class NouvelleSeance extends StatefulWidget {
 class _NouvelleSeanceState extends State<NouvelleSeance> {
   final _nom = TextEditingController();
   String _source = 'Libre';
-  int _jour = DateTime.now().weekday; // 1 = lundi
+  late int _jour = widget.jourInitial ?? DateTime.now().weekday; // 1 = lundi
   final _choisis = <String>{};
   String _categorie = 'Tout';
 
@@ -2576,16 +3155,25 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
     });
   }
 
-  void _enregistrer() {
+  Future<void> _enregistrer() async {
     final titre = _nom.text.trim().isEmpty ? 'Séance libre' : _nom.text.trim();
+    // Collision / titre déjà planifié : choix explicite avant de
+    // fermer, annuler revient au formulaire sans rien perdre.
+    final choix =
+        await demanderChoixJour(context, titre, _jour, creation: true);
+    if (choix == null || !mounted) return;
     Navigator.pop(
         context,
-        Seance(titre, _date,
-            [for (final slug in _choisis) ExerciceSeance(parSlug(slug))]));
+        ResultatNouvelleSeance(
+            Seance(titre, _date,
+                [for (final slug in _choisis) ExerciceSeance(parSlug(slug))]),
+            _jour,
+            choix));
   }
 
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     const jours = ['LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM', 'DIM'];
     final categories = [
       'Tout',
@@ -2620,8 +3208,8 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
                 icon: const Icon(Icons.bolt, size: 20),
                 label: Text(tr('VOIR LES SUGGESTIONS')),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: C.volt,
-                  side: const BorderSide(color: C.volt, width: 1.4),
+                  foregroundColor: C.voltTexte,
+                  side: BorderSide(color: C.voltTexte, width: 1.4),
                   shape: const RoundedRectangleBorder(
                       borderRadius: BorderRadius.all(Radius.circular(4))),
                   textStyle: const TextStyle(
@@ -2635,14 +3223,14 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
           const SizedBox(height: 8),
           TextField(
             controller: _nom,
-            style: const TextStyle(color: C.blanc, fontSize: 17),
+            style: TextStyle(color: C.blanc, fontSize: 17),
             decoration: InputDecoration(
               hintText: tr('Ex. Haut 3, Bras, Séance libre…'),
               hintStyle: TextStyle(color: C.grisFonce),
               enabledBorder:
                   OutlineInputBorder(borderSide: BorderSide(color: C.ligne)),
               focusedBorder:
-                  OutlineInputBorder(borderSide: BorderSide(color: C.volt)),
+                  OutlineInputBorder(borderSide: BorderSide(color: C.voltTexte)),
             ),
           ),
           const SizedBox(height: 24),
@@ -2657,13 +3245,13 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
                 selectedColor: C.volt,
                 backgroundColor: C.surface,
                 labelStyle: TextStyle(
-                    color: _source == s ? C.noir : C.blanc,
+                    color: _source == s ? C.noirSurVolt : C.blanc,
                     fontWeight: FontWeight.w700),
-                side: const BorderSide(color: C.ligne),
+                side: BorderSide(color: C.ligne),
               ),
           ]),
           const SizedBox(height: 24),
-          Text(tr('JOUR'), style: _label),
+          Text(tr('JOUR DANS TON PROGRAMME'), style: _label),
           const SizedBox(height: 10),
           Row(children: [
             for (var i = 1; i <= 7; i++)
@@ -2671,16 +3259,17 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
                 child: Padding(
                   padding: const EdgeInsets.only(right: 4),
                   child: ChoiceChip(
+                    key: Key('jour-chip-$i'),
                     label: Text(tr(jours[i - 1])),
                     selected: _jour == i,
                     onSelected: (_) => setState(() => _jour = i),
                     selectedColor: C.volt,
                     backgroundColor: C.surface,
                     labelStyle: TextStyle(
-                        color: _jour == i ? C.noir : C.blanc,
+                        color: _jour == i ? C.noirSurVolt : C.blanc,
                         fontWeight: FontWeight.w700,
                         fontSize: 12),
-                    side: const BorderSide(color: C.ligne),
+                    side: BorderSide(color: C.ligne),
                     showCheckmark: false,
                     visualDensity: VisualDensity.compact,
                     materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -2690,6 +3279,12 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
                 ),
               ),
           ]),
+          const SizedBox(height: 8),
+          Text(
+              joursPreferes[_jour] == null
+                  ? tr('${joursLongs[_jour - 1]} : jour libre')
+                  : tr('${joursLongs[_jour - 1]} : ${joursPreferes[_jour]}'),
+              style: TextStyle(color: C.gris, fontSize: 13)),
           const SizedBox(height: 24),
           Text(
               tr('EXERCICES · ${_choisis.length} CHOISI${_choisis.length > 1 ? 'S' : ''}'),
@@ -2706,7 +3301,7 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
                 labelStyle: TextStyle(
                     color: _categorie == cat ? C.noir : C.blanc,
                     fontWeight: FontWeight.w700),
-                side: const BorderSide(color: C.ligne),
+                side: BorderSide(color: C.ligne),
               ),
           ]),
           const SizedBox(height: 8),
@@ -2716,15 +3311,15 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
               onChanged: (v) => setState(
                   () => v! ? _choisis.add(e.slug) : _choisis.remove(e.slug)),
               activeColor: C.volt,
-              checkColor: C.noir,
+              checkColor: C.noirSurVolt,
               contentPadding: EdgeInsets.zero,
               secondary: Image.asset(e.photo,
                   width: 52, height: 52, fit: BoxFit.cover),
               title: Text(tr(e.nom),
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: C.blanc, fontWeight: FontWeight.w700)),
               subtitle: Text(tr('${e.categorie} · ${e.muscles}'),
-                  style: const TextStyle(color: C.gris, fontSize: 12)),
+                  style: TextStyle(color: C.gris, fontSize: 12)),
             ),
         ],
       ),
@@ -2737,7 +3332,7 @@ class _NouvelleSeanceState extends State<NouvelleSeance> {
               onPressed: _choisis.isEmpty ? null : _enregistrer,
               style: FilledButton.styleFrom(
                 backgroundColor: C.volt,
-                foregroundColor: C.noir,
+                foregroundColor: C.noirSurVolt,
                 disabledBackgroundColor: C.surface,
                 shape: const RoundedRectangleBorder(
                     borderRadius: BorderRadius.all(Radius.circular(4))),
@@ -2778,6 +3373,7 @@ class _BibliothequeState extends State<Bibliotheque> {
 
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     final liste = catalogue
         .where((e) => filtre == 'Tous' || e.categorie == filtre)
         .toList();
@@ -2789,7 +3385,7 @@ class _BibliothequeState extends State<Bibliotheque> {
           child: Row(children: [
             Expanded(
               child: Text(tr('EXERCICES'),
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: C.blanc,
                       fontSize: 32,
                       fontWeight: FontWeight.w900,
@@ -2802,7 +3398,7 @@ class _BibliothequeState extends State<Bibliotheque> {
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
           child: Text(
               tr('${catalogue.length} mouvements · silhouette et vidéo sur chaque fiche'),
-              style: const TextStyle(color: C.gris, fontSize: 13)),
+              style: TextStyle(color: C.gris, fontSize: 13)),
         ),
         // Filtres texte, soulignement volt — pas de chips bonbon.
         SingleChildScrollView(
@@ -2819,7 +3415,7 @@ class _BibliothequeState extends State<Bibliotheque> {
                     decoration: BoxDecoration(
                       border: Border(
                         bottom: BorderSide(
-                          color: filtre == c ? C.volt : Colors.transparent,
+                          color: filtre == c ? C.voltTexte : Colors.transparent,
                           width: 2,
                         ),
                       ),
@@ -2854,7 +3450,7 @@ class _BibliothequeState extends State<Bibliotheque> {
       onTap: () => Navigator.push(
           context, RouteMuscu(builder: (_) => FicheExercice(def: e))),
       child: Container(
-        decoration: const BoxDecoration(
+        decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: C.ligne)),
         ),
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
@@ -2867,17 +3463,17 @@ class _BibliothequeState extends State<Bibliotheque> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(tr(e.nom),
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: C.blanc,
                           fontSize: 16,
                           fontWeight: FontWeight.w700)),
                   const SizedBox(height: 3),
                   Text(tr('${e.categorie} · ${e.muscles}'),
-                      style: const TextStyle(color: C.gris, fontSize: 13)),
+                      style: TextStyle(color: C.gris, fontSize: 13)),
                 ],
               ),
             ),
-            const Icon(Icons.arrow_forward, color: C.grisFonce, size: 18),
+            Icon(Icons.arrow_forward, color: C.grisFonce, size: 18),
           ],
         ),
       ),
@@ -2890,6 +3486,7 @@ class FicheExercice extends StatelessWidget {
   final ExerciceDef def;
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     return Scaffold(
       body: ListView(
         padding: EdgeInsets.zero,
@@ -2919,7 +3516,7 @@ class FicheExercice extends StatelessWidget {
                 left: 8,
                 child: SafeArea(
                   child: IconButton(
-                    icon: const Icon(Icons.arrow_back, color: C.blanc),
+                    icon: Icon(Icons.arrow_back, color: C.blanc),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ),
@@ -2931,11 +3528,16 @@ class FicheExercice extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(tr(def.categorie).toUpperCase(), style: _label),
+                    Text(tr(def.categorie).toUpperCase(),
+                        style: const TextStyle(
+                            color: C.grisSurImage,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1.6)),
                     const SizedBox(height: 6),
                     Text(tr(def.nom).toUpperCase(),
                         style: const TextStyle(
-                            color: C.blanc,
+                            color: C.blancSurImage,
                             fontSize: 34,
                             fontWeight: FontWeight.w900,
                             letterSpacing: -.5,
@@ -2953,7 +3555,7 @@ class FicheExercice extends StatelessWidget {
                 Text(tr('MUSCLES CIBLÉS'), style: _label),
                 const SizedBox(height: 6),
                 Text(tr(def.muscles),
-                    style: const TextStyle(color: C.blanc, fontSize: 16)),
+                    style: TextStyle(color: C.blanc, fontSize: 16)),
                 const SizedBox(height: 28),
                 Text(tr('DÉMONSTRATION'), style: _label),
                 const SizedBox(height: 10),
@@ -2983,13 +3585,13 @@ class FicheExercice extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(n,
-                style: const TextStyle(
-                    color: C.volt, fontSize: 15, fontWeight: FontWeight.w800)),
+                style: TextStyle(
+                    color: C.voltTexte, fontSize: 15, fontWeight: FontWeight.w800)),
             const SizedBox(width: 16),
             Expanded(
               child: Text(tr(texte),
-                  style: const TextStyle(
-                      color: Color(0xFFD8D8D8), fontSize: 15, height: 1.45)),
+                  style: TextStyle(
+                      color: C.gris, fontSize: 15, height: 1.45)),
             ),
           ],
         ),
@@ -3033,6 +3635,7 @@ class _VideoSilhouetteState extends State<VideoSilhouette> {
 
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     final c = _ctrl;
     return AspectRatio(
       aspectRatio: 16 / 9,
@@ -3040,8 +3643,8 @@ class _VideoSilhouetteState extends State<VideoSilhouette> {
           ? Stack(fit: StackFit.expand, children: [
               Image.asset(widget.def.photo, fit: BoxFit.cover),
               const ColoredBox(color: Color(0x66000000)),
-              const Center(
-                  child: Icon(Icons.play_arrow, color: C.volt, size: 56)),
+              Center(
+                  child: Icon(Icons.play_arrow, color: C.voltTexte, size: 56)),
             ])
           : GestureDetector(
               onTap: () =>
@@ -3120,7 +3723,7 @@ class _SeanceLiveState extends State<SeanceLive> {
                   ? FilledButton(
                       key: cle,
                       style: FilledButton.styleFrom(
-                          backgroundColor: C.volt, foregroundColor: C.noir),
+                          backgroundColor: C.volt, foregroundColor: C.noirSurVolt),
                       onPressed: () => Navigator.pop(context, valeur),
                       child: Text(label,
                           style: const TextStyle(
@@ -3129,7 +3732,7 @@ class _SeanceLiveState extends State<SeanceLive> {
                       key: cle,
                       style: OutlinedButton.styleFrom(
                           foregroundColor: C.blanc,
-                          side: const BorderSide(color: C.ligne)),
+                          side: BorderSide(color: C.ligne)),
                       onPressed: () => Navigator.pop(context, valeur),
                       child: Text(label,
                           style: const TextStyle(
@@ -3201,7 +3804,7 @@ class _SeanceLiveState extends State<SeanceLive> {
                 '$exos exercices · $seriesFaites/$seriesTotal séries faites\n\n'
                 'La séance sera enregistrée. Tu peux aussi annuler et '
                 'continuer sans rien perdre.'),
-            style: const TextStyle(color: C.gris, height: 1.45)),
+            style: TextStyle(color: C.gris, height: 1.45)),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -3210,7 +3813,7 @@ class _SeanceLiveState extends State<SeanceLive> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(
-                backgroundColor: C.volt, foregroundColor: C.noir),
+                backgroundColor: C.volt, foregroundColor: C.noirSurVolt),
             onPressed: () => Navigator.pop(context, true),
             child: Text(tr('TERMINER ET ENREGISTRER'),
                 style: TextStyle(fontWeight: FontWeight.w900)),
@@ -3233,6 +3836,7 @@ class _SeanceLiveState extends State<SeanceLive> {
 
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     return Scaffold(
       appBar: AppBar(
         title: Text(tr(widget.seance.titre).toUpperCase(),
@@ -3241,7 +3845,7 @@ class _SeanceLiveState extends State<SeanceLive> {
         actions: [
           Center(
             child: Text(_duree,
-                style: const TextStyle(
+                style: TextStyle(
                     color: C.gris,
                     fontSize: 15,
                     fontFeatures: [FontFeature.tabularFigures()])),
@@ -3250,7 +3854,7 @@ class _SeanceLiveState extends State<SeanceLive> {
             onPressed: _confirmerTerminer,
             child: Text(tr('TERMINER'),
                 style: TextStyle(
-                    color: C.volt,
+                    color: C.voltTexte,
                     fontWeight: FontWeight.w800,
                     letterSpacing: .5)),
           ),
@@ -3280,9 +3884,9 @@ class _SeanceLiveState extends State<SeanceLive> {
           padding: const EdgeInsets.symmetric(horizontal: 3),
           child: OutlinedButton(
             style: OutlinedButton.styleFrom(
-                foregroundColor: accent ? C.noir : C.blanc,
+                foregroundColor: accent ? C.noirSurVolt : C.blanc,
                 backgroundColor: accent ? C.volt : Colors.transparent,
-                side: BorderSide(color: accent ? C.volt : C.ligne),
+                side: BorderSide(color: accent ? C.voltTexte : C.ligne),
                 padding: const EdgeInsets.symmetric(vertical: 12)),
             onPressed: onTap,
             child: Text(label,
@@ -3317,14 +3921,14 @@ class _SeanceLiveState extends State<SeanceLive> {
             children: [
               Expanded(
                 child: Text(tr(ex.def.nom),
-                    style: const TextStyle(
+                    style: TextStyle(
                         color: C.blanc,
                         fontSize: 19,
                         fontWeight: FontWeight.w800)),
               ),
               IconButton(
                 icon: Icon(ex.favori ? Icons.star : Icons.star_border,
-                    color: ex.favori ? C.volt : C.grisFonce, size: 20),
+                    color: ex.favori ? C.voltTexte : C.grisFonce, size: 20),
                 onPressed: () => setState(() => ex.favori = !ex.favori),
               ),
             ],
@@ -3380,7 +3984,7 @@ class _SeanceLiveState extends State<SeanceLive> {
           ),
           Expanded(
             child: Text(s.echauffement ? '—' : '60 × 10',
-                style: const TextStyle(
+                style: TextStyle(
                     color: C.grisFonce,
                     fontSize: 15,
                     fontFeatures: [FontFeature.tabularFigures()])),
@@ -3394,7 +3998,7 @@ class _SeanceLiveState extends State<SeanceLive> {
                 Expanded(
                   child: Text(s.poids.toStringAsFixed(s.poids % 1 == 0 ? 0 : 1),
                       textAlign: TextAlign.center,
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: C.blanc,
                           fontSize: 17,
                           fontWeight: FontWeight.w700,
@@ -3408,7 +4012,7 @@ class _SeanceLiveState extends State<SeanceLive> {
             width: 52,
             child: Text(tr('${s.reps}'),
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                     color: C.blanc,
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
@@ -3433,7 +4037,7 @@ class _SeanceLiveState extends State<SeanceLive> {
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Icon(Icons.check,
-                    size: 20, color: s.faite ? C.noir : C.grisFonce),
+                    size: 20, color: s.faite ? C.noirSurVolt : C.grisFonce),
               ),
             ),
           ),
@@ -3449,21 +4053,35 @@ class _SeanceLiveState extends State<SeanceLive> {
 }
 
 // ---------- Calendrier ----------
-class Calendrier extends StatelessWidget {
+class Calendrier extends StatefulWidget {
   const Calendrier(
       {super.key,
       required this.seances,
       required this.onNouvelle,
+      required this.onChangerJour,
+      required this.onAssignerJour,
       required this.onLancerSuggestion,
       required this.onAjouterSuggestion,
       required this.onReglages});
   final List<Seance> seances;
-  final VoidCallback onNouvelle;
+
+  /// Jour de semaine (1=lundi) sélectionné dans la grille.
+  final void Function(int jourSemaine) onNouvelle;
+  final void Function(String titre, int jourSource) onChangerJour;
+  final void Function(int jourCible) onAssignerJour;
   final VoidCallback onReglages;
   final void Function(SuggestionSeance) onLancerSuggestion;
   final void Function(SuggestionSeance) onAjouterSuggestion;
   @override
+  State<Calendrier> createState() => _CalendrierState();
+}
+
+class _CalendrierState extends State<Calendrier> {
+  int _jourSelectionne = DateTime.now().day;
+
+  @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     final now = DateTime.now();
     const mois = [
       'JANVIER',
@@ -3482,42 +4100,45 @@ class Calendrier extends StatelessWidget {
     final premier = DateTime(now.year, now.month, 1);
     final jours = DateTime(now.year, now.month + 1, 0).day;
     final decalage = premier.weekday - 1;
-    final joursSeance = seances
+    final joursSeance = widget.seances
         .where((s) => s.date.year == now.year && s.date.month == now.month)
         .map((s) => s.date.day)
         .toSet();
+    final jourSemaineSelectionne =
+        DateTime(now.year, now.month, _jourSelectionne).weekday;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 14, 20, 32),
       children: [
         Row(children: [
           Expanded(
             child: Text(tr('CALENDRIER'),
-                style: const TextStyle(
+                style: TextStyle(
                     color: C.blanc,
                     fontSize: 32,
                     fontWeight: FontWeight.w900,
                     letterSpacing: -.5)),
           ),
-          // Engrenage discret, aligné à droite sans encombrer.
           Transform.translate(
               offset: const Offset(12, 0),
-              child: BoutonReglages(onPressed: onReglages)),
+              child: BoutonReglages(onPressed: widget.onReglages)),
         ]),
         const SizedBox(height: 4),
         Text(
             tr('${mois[now.month - 1]} ${now.year} · ${joursSeance.length} séances'),
-            style: const TextStyle(color: C.gris, fontSize: 13)),
+            style: TextStyle(color: C.gris, fontSize: 13)),
         const SizedBox(height: 18),
         SizedBox(
           width: double.infinity,
           height: 52,
           child: OutlinedButton.icon(
-            onPressed: onNouvelle,
+            key: const Key('calendrier-nouvelle'),
+            onPressed: () => widget.onNouvelle(jourSemaineSelectionne),
             icon: const Icon(Icons.add, size: 20),
-            label: Text(tr('NOUVELLE SÉANCE')),
+            label: Text(
+                '${tr('NOUVELLE SÉANCE')} · ${tr(joursCourts[jourSemaineSelectionne - 1])}'),
             style: OutlinedButton.styleFrom(
-              foregroundColor: C.volt,
-              side: const BorderSide(color: C.volt, width: 1.4),
+              foregroundColor: C.voltTexte,
+              side: BorderSide(color: C.voltTexte, width: 1.4),
               shape: const RoundedRectangleBorder(
                   borderRadius: BorderRadius.all(Radius.circular(4))),
               textStyle: const TextStyle(
@@ -3534,14 +4155,14 @@ class Calendrier extends StatelessWidget {
               context,
               RouteMuscu(
                   builder: (_) => SuggestionsPage(
-                      onLancer: onLancerSuggestion,
-                      onAjouter: onAjouterSuggestion)),
+                      onLancer: widget.onLancerSuggestion,
+                      onAjouter: widget.onAjouterSuggestion)),
             ),
             icon: const Icon(Icons.bolt, size: 20),
             label: Text(tr('SUGGESTIONS DE SÉANCES')),
             style: OutlinedButton.styleFrom(
               foregroundColor: C.blanc,
-              side: const BorderSide(color: C.ligne, width: 1.2),
+              side: BorderSide(color: C.ligne, width: 1.2),
               shape: const RoundedRectangleBorder(
                   borderRadius: BorderRadius.all(Radius.circular(4))),
               textStyle:
@@ -3552,7 +4173,7 @@ class Calendrier extends StatelessWidget {
         const SizedBox(height: 26),
         Row(
           children: [
-            for (final j in ['LUN', 'MAR', 'MER', 'JEU', 'VEN', 'SAM', 'DIM'])
+            for (final j in joursCourts)
               Expanded(
                   child:
                       Text(tr(j), textAlign: TextAlign.center, style: _label)),
@@ -3568,39 +4189,108 @@ class Calendrier extends StatelessWidget {
           itemBuilder: (_, i) {
             if (i < decalage) return const SizedBox.shrink();
             final jour = i - decalage + 1;
+            final date = DateTime(now.year, now.month, jour);
             final actif = joursSeance.contains(jour);
+            // Jour récurrent de la semaine type : bordure volt,
+            // même sans occurrence datée ce mois-ci.
+            final recurrent = joursPreferes.containsKey(date.weekday);
             final aujourdhui = jour == now.day;
-            return Container(
-              decoration: BoxDecoration(
-                color: actif ? C.volt : Colors.transparent,
-                border:
-                    Border.all(color: aujourdhui && !actif ? C.blanc : C.ligne),
-                borderRadius: BorderRadius.circular(4),
+            final selectionne = jour == _jourSelectionne;
+            return Semantics(
+              button: true,
+              selected: selectionne,
+              label:
+                  '${tr(joursLongs[date.weekday - 1])} $jour${joursPreferes[date.weekday] == null ? '' : ' · ${joursPreferes[date.weekday]}'}',
+              child: InkWell(
+                key: Key('calendrier-jour-$jour'),
+                onTap: () => setState(() => _jourSelectionne = jour),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: actif ? C.volt : Colors.transparent,
+                    border: Border.all(
+                        color: selectionne
+                            ? C.blanc
+                            : recurrent && !actif
+                                ? C.voltTexte
+                                : aujourdhui && !actif
+                                    ? C.blanc
+                                    : C.ligne,
+                        width: selectionne || recurrent ? 1.6 : 1),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  alignment: Alignment.center,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(tr('$jour'),
+                          style: TextStyle(
+                              color: actif ? C.noirSurVolt : C.blanc,
+                              fontSize: 15,
+                              fontWeight:
+                                  actif ? FontWeight.w800 : FontWeight.w500)),
+                      if (recurrent && !actif)
+                        Container(
+                          width: 5,
+                          height: 5,
+                          margin: const EdgeInsets.only(top: 2),
+                          decoration: BoxDecoration(
+                              color: C.voltTexte, shape: BoxShape.circle),
+                        ),
+                    ],
+                  ),
+                ),
               ),
-              alignment: Alignment.center,
-              child: Text(tr('$jour'),
-                  style: TextStyle(
-                      color: actif ? C.noir : C.blanc,
-                      fontSize: 15,
-                      fontWeight: actif ? FontWeight.w800 : FontWeight.w500)),
             );
           },
         ),
         const SizedBox(height: 28),
+        Text(tr('SEMAINE TYPE'), style: _label),
+        const SizedBox(height: 6),
+        for (var i = 1; i <= 7; i++)
+          ListTile(
+            key: Key('semaine-jour-$i'),
+            contentPadding: EdgeInsets.zero,
+            minTileHeight: 52,
+            title: Text(tr(joursLongs[i - 1]),
+                style: TextStyle(
+                    color: C.gris,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2)),
+            subtitle: Text(
+                joursPreferes[i] == null
+                    ? tr('Repos')
+                    : tr(joursPreferes[i]!).toUpperCase(),
+                style: TextStyle(
+                    color:
+                        joursPreferes[i] == null ? C.grisFonce : C.blanc,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800)),
+            trailing: Icon(
+                joursPreferes[i] == null
+                    ? Icons.add
+                    : Icons.calendar_month_outlined,
+                color: C.gris,
+                size: 20),
+            onTap: () => joursPreferes[i] == null
+                ? widget.onAssignerJour(i)
+                : widget.onChangerJour(joursPreferes[i]!, i),
+          ),
+        const SizedBox(height: 20),
         Text(tr('MES SÉANCES'), style: _label),
         const SizedBox(height: 6),
-        for (final s in seances)
+        for (final s in widget.seances)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Row(children: [
               Expanded(
                 child: Text(tr(s.titre).toUpperCase(),
-                    style: const TextStyle(
+                    style: TextStyle(
                         color: C.blanc, fontWeight: FontWeight.w800)),
               ),
               Text(
                   tr('${s.date.day}/${s.date.month} · ${s.exercices.length} ex.'),
-                  style: const TextStyle(color: C.gris, fontSize: 13)),
+                  style: TextStyle(color: C.gris, fontSize: 13)),
             ]),
           ),
       ],
@@ -3615,6 +4305,7 @@ class Stats extends StatelessWidget {
   final VoidCallback onReglages;
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     final parCategorie = <String, int>{};
     for (final s in seances) {
       for (final e in s.exercices) {
@@ -3630,7 +4321,7 @@ class Stats extends StatelessWidget {
         Row(children: [
           Expanded(
             child: Text(tr('STATS'),
-                style: const TextStyle(
+                style: TextStyle(
                     color: C.blanc,
                     fontSize: 32,
                     fontWeight: FontWeight.w900,
@@ -3662,12 +4353,12 @@ class Stats extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(tr(e.key),
-                        style: const TextStyle(
+                        style: TextStyle(
                             color: C.blanc,
                             fontSize: 14,
                             fontWeight: FontWeight.w600)),
                     Text(tr('${e.value}'),
-                        style: const TextStyle(
+                        style: TextStyle(
                             color: C.gris,
                             fontFeatures: [FontFeature.tabularFigures()])),
                   ],
@@ -3676,7 +4367,7 @@ class Stats extends StatelessWidget {
                 LinearProgressIndicator(
                   value: e.value / maxV,
                   minHeight: 4,
-                  color: C.volt,
+                  color: C.voltTexte,
                   backgroundColor: C.ligne,
                 ),
               ],
@@ -3691,7 +4382,7 @@ class Stats extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(tr(valeur),
-                style: const TextStyle(
+                style: TextStyle(
                     color: C.blanc,
                     fontSize: 40,
                     fontWeight: FontWeight.w900,
@@ -3720,13 +4411,13 @@ class _ParametresState extends State<Parametres> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 6),
       minTileHeight: 56,
       title: Text(tr(titre),
-          style: const TextStyle(
+          style: TextStyle(
               color: C.blanc, fontSize: 16, fontWeight: FontWeight.w700)),
       subtitle: Text(tr(sousTitre),
-          style: const TextStyle(color: C.gris, fontSize: 13)),
+          style: TextStyle(color: C.gris, fontSize: 13)),
       trailing: Text(fmtDuree(valeur),
-          style: const TextStyle(
-              color: C.volt,
+          style: TextStyle(
+              color: C.voltTexte,
               fontSize: 22,
               fontWeight: FontWeight.w900,
               fontFeatures: [FontFeature.tabularFigures()])),
@@ -3773,15 +4464,83 @@ class _ParametresState extends State<Parametres> {
                               ? FontWeight.w800
                               : FontWeight.w600)),
                   trailing: Langue.code.value == e.key
-                      ? const Icon(Icons.check, size: 18, color: C.volt)
+                      ? Icon(Icons.check, size: 18, color: C.voltTexte)
                       : Text(e.key.toUpperCase(),
-                          style: const TextStyle(
+                          style: TextStyle(
                               color: C.grisFonce,
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 1.4)),
                   onTap: () async {
                     await Langue.choisir(e.key);
+                    if (context.mounted) Navigator.pop(context);
+                  },
+                ),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  String get _libelleTheme => switch (ThemeMuscu.mode.value) {
+        ThemeMode.system => tr('Système'),
+        ThemeMode.dark => tr('Sombre'),
+        ThemeMode.light => tr('Clair'),
+      };
+
+  /// Sélecteur de thème (Arsene, 2026-12-19) : Système / Sombre /
+  /// Clair, appliqué immédiatement et persisté.
+  Future<void> _choisirTheme() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      sheetAnimationStyle: styleFeuille,
+      backgroundColor: C.surface,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 22, 20, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(tr('THÈME'), style: _label),
+            ),
+            const SizedBox(height: 8),
+            for (final (mode, libelle, cle, icone) in [
+              (ThemeMode.system, 'Système', 'theme-system',
+                  Icons.brightness_auto_outlined),
+              (ThemeMode.dark, 'Sombre', 'theme-dark',
+                  Icons.dark_mode_outlined),
+              (ThemeMode.light, 'Clair', 'theme-light',
+                  Icons.light_mode_outlined),
+            ])
+              Semantics(
+                button: true,
+                selected: ThemeMuscu.mode.value == mode,
+                label: tr(libelle),
+                child: ListTile(
+                  key: Key(cle),
+                  contentPadding: EdgeInsets.zero,
+                  minTileHeight: 52,
+                  leading: Icon(icone,
+                      size: 20,
+                      color: ThemeMuscu.mode.value == mode
+                          ? C.voltTexte
+                          : C.gris),
+                  title: Text(tr(libelle),
+                      style: TextStyle(
+                          color: ThemeMuscu.mode.value == mode
+                              ? C.blanc
+                              : C.gris,
+                          fontSize: 16,
+                          fontWeight: ThemeMuscu.mode.value == mode
+                              ? FontWeight.w800
+                              : FontWeight.w600)),
+                  trailing: ThemeMuscu.mode.value == mode
+                      ? Icon(Icons.check, size: 18, color: C.voltTexte)
+                      : null,
+                  onTap: () async {
+                    await ThemeMuscu.choisir(mode);
                     if (context.mounted) Navigator.pop(context);
                   },
                 ),
@@ -3825,14 +4584,14 @@ class _ParametresState extends State<Parametres> {
           backgroundColor: C.surface,
           title: Text(tr('Import impossible'),
               style:
-                  const TextStyle(color: C.blanc, fontWeight: FontWeight.w900)),
+                  TextStyle(color: C.blanc, fontWeight: FontWeight.w900)),
           content: Text(e.message,
-              style: const TextStyle(color: C.gris, height: 1.45)),
+              style: TextStyle(color: C.gris, height: 1.45)),
           actions: [
             FilledButton(
                 onPressed: () => Navigator.pop(context),
                 style: FilledButton.styleFrom(
-                    backgroundColor: C.volt, foregroundColor: C.noir),
+                    backgroundColor: C.volt, foregroundColor: C.noirSurVolt),
                 child: Text(tr('COMPRIS'),
                     style: const TextStyle(fontWeight: FontWeight.w900))),
           ],
@@ -3856,7 +4615,7 @@ class _ParametresState extends State<Parametres> {
         backgroundColor: C.surface,
         title: Text(tr('Importer ce programme ?'),
             style:
-                const TextStyle(color: C.blanc, fontWeight: FontWeight.w900)),
+                TextStyle(color: C.blanc, fontWeight: FontWeight.w900)),
         content: SingleChildScrollView(
           child: Text(
               '${resultat.source}\n'
@@ -3867,25 +4626,25 @@ class _ParametresState extends State<Parametres> {
               '${resultat.jours.isEmpty ? '' : '\n${resultat.jours.entries.map((e) => '${tr(joursLongs[e.key - 1])} : ${e.value}').join('\n')}'}'
               '${resultat.avertissements.isEmpty ? '' : '\n\n${resultat.avertissements.join('\n')}'}'
               '\n\n${tr('Remplacer écrase ton programme actuel. Ajouter le conserve et met les séances importées en plus.')}',
-              style: const TextStyle(color: C.gris, height: 1.45)),
+              style: TextStyle(color: C.gris, height: 1.45)),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context),
               child: Text(tr('ANNULER'),
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: C.gris, fontWeight: FontWeight.w800))),
           TextButton(
               key: const Key('import-ajouter'),
               onPressed: () => Navigator.pop(context, 'ajouter'),
               child: Text(tr('AJOUTER'),
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: C.blanc, fontWeight: FontWeight.w800))),
           FilledButton(
               key: const Key('import-remplacer'),
               onPressed: () => Navigator.pop(context, 'remplacer'),
               style: FilledButton.styleFrom(
-                  backgroundColor: C.volt, foregroundColor: C.noir),
+                  backgroundColor: C.volt, foregroundColor: C.noirSurVolt),
               child: Text(tr('REMPLACER'),
                   style: const TextStyle(fontWeight: FontWeight.w900))),
         ],
@@ -3897,12 +4656,13 @@ class _ParametresState extends State<Parametres> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       backgroundColor: C.surface,
       content: Text(tr('${resultat.seances.length} séances importées.'),
-          style: const TextStyle(color: C.blanc)),
+          style: TextStyle(color: C.blanc)),
     ));
   }
 
   @override
   Widget build(BuildContext context) {
+    PaletteMuscu.of(context);
     return Scaffold(
       body: SafeArea(
         child: ListView(
@@ -3915,13 +4675,13 @@ class _ParametresState extends State<Parametres> {
                   key: const Key('retour-reglages'),
                   onPressed: () => Navigator.pop(context),
                   tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  icon: const Icon(Icons.arrow_back, color: C.blanc),
+                  icon: Icon(Icons.arrow_back, color: C.blanc),
                   constraints:
                       const BoxConstraints(minWidth: 48, minHeight: 48),
                 ),
                 Expanded(
                   child: Text(tr('RÉGLAGES'),
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: C.blanc,
                           fontSize: 32,
                           fontWeight: FontWeight.w900)),
@@ -3940,17 +4700,39 @@ class _ParametresState extends State<Parametres> {
                 contentPadding: const EdgeInsets.symmetric(horizontal: 20),
                 minTileHeight: 56,
                 title: Text(tr('Langue'),
-                    style: const TextStyle(
+                    style: TextStyle(
                         color: C.blanc,
                         fontSize: 16,
                         fontWeight: FontWeight.w700)),
                 trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                   Text(Langue.disponibles[Langue.code.value] ?? '',
-                      style: const TextStyle(color: C.gris, fontSize: 15)),
+                      style: TextStyle(color: C.gris, fontSize: 15)),
                   const SizedBox(width: 4),
-                  const Icon(Icons.chevron_right, size: 20, color: C.grisFonce),
+                  Icon(Icons.chevron_right, size: 20, color: C.grisFonce),
                 ]),
                 onTap: _choisirLangue,
+              ),
+            ),
+            const Divider(indent: 20, endIndent: 20),
+            Semantics(
+              button: true,
+              label: '${tr('Thème')} — $_libelleTheme',
+              child: ListTile(
+                key: const Key('ligne-theme'),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+                minTileHeight: 56,
+                title: Text(tr('Thème'),
+                    style: TextStyle(
+                        color: C.blanc,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700)),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Text(_libelleTheme,
+                      style: TextStyle(color: C.gris, fontSize: 15)),
+                  const SizedBox(width: 4),
+                  Icon(Icons.chevron_right, size: 20, color: C.grisFonce),
+                ]),
+                onTap: _choisirTheme,
               ),
             ),
             const Divider(indent: 20, endIndent: 20),
@@ -3965,13 +4747,13 @@ class _ParametresState extends State<Parametres> {
               minTileHeight: 56,
               activeThumbColor: C.volt,
               title: Text(tr('Choisir le repos après chaque série'),
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: C.blanc,
                       fontSize: 16,
                       fontWeight: FontWeight.w700)),
               subtitle: Text(
                   tr('Fenêtre défaut / presets / perso, sinon lancement direct'),
-                  style: const TextStyle(color: C.gris, fontSize: 13)),
+                  style: TextStyle(color: C.gris, fontSize: 13)),
               value: ReglagesRepos.choixAvantLancement,
               onChanged: (v) => setState(() {
                 ReglagesRepos.choixAvantLancement = v;
@@ -3999,7 +4781,7 @@ class _ParametresState extends State<Parametres> {
                       'Android, il reste visible en notification avec compte à '
                       'rebours. Autorise les notifications quand l\'app le '
                       'demande.'),
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: C.gris, fontSize: 13, height: 1.45)),
             ),
             const SizedBox(height: 8),
@@ -4017,13 +4799,13 @@ class _ParametresState extends State<Parametres> {
                 key: Key('reglage-$cible'),
                 contentPadding: const EdgeInsets.symmetric(horizontal: 20),
                 minTileHeight: 56,
-                leading: Icon(icone, color: C.volt, size: 20),
+                leading: Icon(icone, color: C.voltTexte, size: 20),
                 title: Text(tr(titre),
-                    style: const TextStyle(
+                    style: TextStyle(
                         color: C.blanc, fontSize: 15, fontWeight: FontWeight.w700)),
                 subtitle: Text(tr(sousTitre),
-                    style: const TextStyle(color: C.gris, fontSize: 13)),
-                trailing: const Icon(Icons.chevron_right, size: 20, color: C.grisFonce),
+                    style: TextStyle(color: C.gris, fontSize: 13)),
+                trailing: Icon(Icons.chevron_right, size: 20, color: C.grisFonce),
                 onTap: () => TimerRepos.ouvrirReglages(cible),
               ),
             const SizedBox(height: 28),
@@ -4035,15 +4817,15 @@ class _ParametresState extends State<Parametres> {
               key: const Key('exporter-json'),
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
               minTileHeight: 56,
-              leading: const Icon(Icons.ios_share, color: C.volt, size: 20),
+              leading: Icon(Icons.ios_share, color: C.voltTexte, size: 20),
               title: Text(tr('Exporter mes programmes'),
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: C.blanc,
                       fontSize: 16,
                       fontWeight: FontWeight.w700)),
               subtitle: Text(
                   tr('Fichier .json partageable : séances, exercices, séries, charges, jours.'),
-                  style: const TextStyle(color: C.gris, fontSize: 13)),
+                  style: TextStyle(color: C.gris, fontSize: 13)),
               onTap: _exporter,
             ),
             const Divider(indent: 20, endIndent: 20),
@@ -4051,16 +4833,16 @@ class _ParametresState extends State<Parametres> {
               key: const Key('importer-json'),
               contentPadding: const EdgeInsets.symmetric(horizontal: 20),
               minTileHeight: 56,
-              leading: const Icon(Icons.file_download_outlined,
-                  color: C.volt, size: 20),
+              leading: Icon(Icons.file_download_outlined,
+                  color: C.voltTexte, size: 20),
               title: Text(tr('Importer un programme'),
-                  style: const TextStyle(
+                  style: TextStyle(
                       color: C.blanc,
                       fontSize: 16,
                       fontWeight: FontWeight.w700)),
               subtitle: Text(
                   tr('Backup de l’ancienne app (v2) ou export MuscuApp .json. Aperçu avant confirmation.'),
-                  style: const TextStyle(color: C.gris, fontSize: 13)),
+                  style: TextStyle(color: C.gris, fontSize: 13)),
               onTap: _importer,
             ),
           ],

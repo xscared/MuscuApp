@@ -4,6 +4,14 @@ import 'package:muscuapp/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() {
+    // État global remis à zéro : les tests jours/thème mutent
+    // joursPreferes et le mode, sans fuiter sur les suivants.
+    joursPreferes = {2: 'Haut 1', 3: 'Bas 1', 5: 'Haut 2', 6: 'Bas 2'};
+    ThemeMuscu.mode.value = ThemeMode.dark;
+    C.clair = false;
+  });
+
   testWidgets('affiche accueil et navigation', (tester) async {
     await tester.pumpWidget(const MuscuApp());
     // Séance du jour selon le weekday réel (HAUT/BAS/repos) : ne pas
@@ -138,6 +146,8 @@ void main() {
     expect(find.text('Séance libre vide'), findsOneWidget);
     expect(find.text('Haut 1'), findsWidgets);
     await tester.enterText(find.byType(TextField), 'Bras test');
+    await tester.tap(find.byKey(const Key('jour-chip-7'))); // dimanche libre
+    await tester.pumpAndSettle();
     await tester.drag(find.byType(ListView).last, const Offset(0, -600));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Développé assis machine').last);
@@ -145,6 +155,10 @@ void main() {
     await tester.tap(find.text('ENREGISTRER LA SÉANCE'));
     await tester.pumpAndSettle();
     expect(find.text('BRAS TEST'), findsOneWidget);
+    // Rattachée au dimanche dans la semaine type, persistée.
+    expect(joursPreferes[7], 'Bras test');
+    final sp = await SharedPreferences.getInstance();
+    expect(sp.getString('etat_v1'), contains('"7": "Bras test"'));
   });
 
   test('catalogue couvre les catégories Kotlin', () {
@@ -375,6 +389,21 @@ void main() {
       'Ex. Haut 3, Bras, Séance libre…',
       'COMMENCER', 'REPOS AUJOURD’HUI', 'Choisis une séance',
       'Ouvrir les réglages', 'Langue', 'Réglages',
+      'Thème', 'THÈME', 'Système', 'Sombre', 'Clair',
+      'Changer le jour', 'JOUR DE LA SÉANCE', 'JOUR DANS TON PROGRAMME',
+      'Ce jour est déjà pris', 'Séance déjà dans ta semaine',
+      'Échanger les jours', 'Les deux séances échangent leur jour',
+      'Remplacer',
+      'L’autre séance reste dans ton programme, sans jour fixe',
+      'Déplacer', 'Elle quitte son jour actuel pour celui-ci',
+      'Aussi ce jour', 'Elle aura lieu les deux jours',
+      'Sans jour récurrent',
+      'Séance créée à cette date, semaine type inchangée',
+      'Ne rien changer', 'Retirer de la semaine type',
+      'La séance et son historique sont conservés',
+      'Retirée de la semaine type', 'Séance déplacée',
+      'Placer une séance ce jour', 'Sans jour fixe',
+      'DIMANCHE : jour libre', 'DIMANCHE : Bas 2', 'Haut 1 · MARDI',
     ];
     for (final langue in ['en', 'es', 'de', 'it']) {
       Langue.code.value = langue;
@@ -571,6 +600,172 @@ void main() {
     final sp = await SharedPreferences.getInstance();
     expect(sp.getBool('depart_fait'), isTrue);
     expect(sp.getString('programme_mode'), 'vierge');
+  });
+
+  test('jours: appliquerJour déplace, échange, remplace, retire', () {
+    final base = {2: 'Haut 1', 3: 'Bas 1', 5: 'Haut 2', 6: 'Bas 2'};
+    // Déplacement vers un jour libre : source libérée.
+    expect(
+        appliquerJour(base, 'Bas 2', 7, const ChoixJour(ActionJour.assigner),
+            jourSource: 6),
+        {2: 'Haut 1', 3: 'Bas 1', 5: 'Haut 2', 7: 'Bas 2'});
+    // Échange : aucune séance perdue.
+    expect(
+        appliquerJour(base, 'Bas 2', 5, const ChoixJour(ActionJour.echanger),
+            jourSource: 6),
+        {2: 'Haut 1', 3: 'Bas 1', 5: 'Bas 2', 6: 'Haut 2'});
+    // Remplacer : l'occupant sort de la semaine type, rien d'autre.
+    expect(
+        appliquerJour(base, 'Bas 2', 5, const ChoixJour(ActionJour.remplacer),
+            jourSource: 6),
+        {2: 'Haut 1', 3: 'Bas 1', 5: 'Bas 2'});
+    // Aucun : semaine inchangée. Retirer : source libérée.
+    expect(appliquerJour(base, 'Nouvelle', 3, const ChoixJour(ActionJour.aucun)),
+        base);
+    expect(
+        appliquerJour(base, 'Bas 2', 6, const ChoixJour(ActionJour.retirer),
+            jourSource: 6),
+        {2: 'Haut 1', 3: 'Bas 1', 5: 'Haut 2'});
+    // Création d'un titre déjà planifié : déplacer vs aussi ce jour.
+    expect(
+        appliquerJour(base, 'Haut 1', 4,
+            const ChoixJour(ActionJour.assigner, retirerAnciens: true)),
+        {3: 'Bas 1', 4: 'Haut 1', 5: 'Haut 2', 6: 'Bas 2'});
+    expect(
+        appliquerJour(base, 'Haut 1', 4, const ChoixJour(ActionJour.assigner)),
+        {2: 'Haut 1', 3: 'Bas 1', 4: 'Haut 1', 5: 'Haut 2', 6: 'Bas 2'});
+  });
+
+  testWidgets('jours: déplacer Bas 2 samedi -> dimanche au Calendrier',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MuscuApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-Calendrier')));
+    await tester.pumpAndSettle();
+    expect(find.text('SEMAINE TYPE'), findsOneWidget);
+    final samedi = find.byKey(const Key('semaine-jour-6'));
+    await tester.ensureVisible(samedi);
+    await tester.pumpAndSettle();
+    await tester.tap(samedi);
+    await tester.pumpAndSettle();
+    expect(find.text('JOUR DE LA SÉANCE'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('changer-jour-7')));
+    await tester.pumpAndSettle();
+    expect(joursPreferes[7], 'Bas 2');
+    expect(joursPreferes.containsKey(6), isFalse);
+    expect(find.textContaining('Séance déplacée'), findsOneWidget);
+    final sp = await SharedPreferences.getInstance();
+    final brut = sp.getString('etat_v1') ?? '';
+    expect(brut, contains('"7": "Bas 2"'));
+    expect(brut, isNot(contains('"6": "Bas 2"')));
+    // Accueil : libellé des jours dynamique, plus de MAR·MER·VEN·SAM figé.
+    await tester.tap(find.byKey(const Key('nav-Accueil')));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('TON PROGRAMME'), 200);
+    expect(find.text('MAR · MER · VEN · DIM'), findsOneWidget);
+  });
+
+  testWidgets('jours: collision création = choix explicite, annuler garde le formulaire',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MuscuApp());
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('NOUVELLE SÉANCE'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Bras collision');
+    // Mercredi occupé par Bas 1.
+    await tester.tap(find.byKey(const Key('jour-chip-3')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('MERCREDI : Bas 1'), findsOneWidget);
+    await tester.drag(find.byType(ListView).last, const Offset(0, -600));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Développé assis machine').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ENREGISTRER LA SÉANCE'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ce jour est déjà pris'), findsOneWidget);
+    // Annuler : retour au formulaire, rien créé, semaine inchangée.
+    await tester.tap(find.byKey(const Key('jour-annuler')));
+    await tester.pumpAndSettle();
+    expect(find.text('ENREGISTRER LA SÉANCE'), findsOneWidget);
+    expect(joursPreferes[3], 'Bas 1');
+    // Réessayer puis remplacer : Bas 1 sort de la semaine type.
+    await tester.tap(find.text('ENREGISTRER LA SÉANCE'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('jour-remplacer')));
+    await tester.pumpAndSettle();
+    expect(find.text('BRAS COLLISION'), findsOneWidget);
+    expect(joursPreferes[3], 'Bras collision');
+    expect(joursPreferes.values, isNot(contains('Bas 1')));
+  });
+
+  test('thème: résolution système/sombre/clair', () {
+    expect(ThemeMuscu.clairEffectif(ThemeMode.dark, Brightness.light), isFalse);
+    expect(ThemeMuscu.clairEffectif(ThemeMode.light, Brightness.dark), isTrue);
+    expect(ThemeMuscu.clairEffectif(ThemeMode.system, Brightness.light), isTrue);
+    expect(ThemeMuscu.clairEffectif(ThemeMode.system, Brightness.dark), isFalse);
+  });
+
+  testWidgets('thème: Clair dans Réglages, appliqué et persisté',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const MuscuApp());
+    await tester.pumpAndSettle();
+    // Défaut sombre : apparence actuelle préservée.
+    var app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.themeMode, ThemeMode.dark);
+    expect(C.clair, isFalse);
+    await tester.tap(find.byKey(const Key('ouvrir-reglages')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ligne-theme')), findsOneWidget);
+    expect(find.text('Sombre'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ligne-theme')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('theme-system')), findsOneWidget);
+    expect(find.byKey(const Key('theme-dark')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('theme-light')));
+    await tester.pumpAndSettle();
+    app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.themeMode, ThemeMode.light);
+    expect(C.clair, isTrue);
+    expect(C.noir, const Color(0xFFFFFFFF)); // fond blanc
+    expect(C.blanc, const Color(0xFF111111)); // texte noir
+    expect(find.text('Clair'), findsOneWidget);
+    final sp = await SharedPreferences.getInstance();
+    expect(sp.getString('theme_mode'), 'light');
+    // Rechargement simulé : le choix survit.
+    ThemeMuscu.mode.value = ThemeMode.dark;
+    await ThemeMuscu.charger();
+    expect(ThemeMuscu.mode.value, ThemeMode.light);
+  });
+
+  testWidgets('thème: Système suit la luminosité du téléphone',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({'theme_mode': 'system'});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(
+        () => tester.platformDispatcher.clearPlatformBrightnessTestValue());
+    await ThemeMuscu.charger();
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    await tester.pumpWidget(const MuscuApp());
+    await tester.pumpAndSettle();
+    expect(C.clair, isTrue);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await tester.pumpAndSettle();
+    expect(C.clair, isFalse);
+    expect(find.text('Accueil'), findsOneWidget);
   });
 
   test('départ: existant conservé, frais détecté', () async {
