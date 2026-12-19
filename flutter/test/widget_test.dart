@@ -404,6 +404,11 @@ void main() {
       'Retirée de la semaine type', 'Séance déplacée',
       'Placer une séance ce jour', 'Sans jour fixe',
       'DIMANCHE : jour libre', 'DIMANCHE : Bas 2', 'Haut 1 · MARDI',
+      'Séance en cours', 'REPRENDRE LA SÉANCE', 'Réduire la séance',
+      'Abandonner la séance', 'Abandonner la séance ?', 'ABANDONNER',
+      'La séance en cours sera abandonnée sans être enregistrée.',
+      'Nombre de répétitions', 'Diminuer les répétitions',
+      'Augmenter les répétitions', 'Modifier les répétitions',
     ];
     for (final langue in ['en', 'es', 'de', 'it']) {
       Langue.code.value = langue;
@@ -776,5 +781,147 @@ void main() {
     await Depart.charger();
     expect(Depart.aFaire, isTrue);
     Depart.aFaire = false;
+  });
+
+  testWidgets('reps: steppers et saisie directe, échauffement inclus',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(MaterialApp(
+        home: Coquille(maintenant: DateTime(2026, 12, 18)))); // vendredi
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-commencer')));
+    await tester.pumpAndSettle();
+
+    Finder reps(int ex, int serie) => find.descendant(
+        of: find.byKey(Key('reps-valeur-$ex-$serie')),
+        matching: find.byType(Text));
+    // Échauffement (série 0) : 10 -> 11 -> 9 avec les steppers.
+    expect(tester.widget<Text>(reps(0, 0)).data, '10');
+    await tester.tap(find.byKey(const Key('reps-plus-0-0')));
+    await tester.pump();
+    expect(tester.widget<Text>(reps(0, 0)).data, '11');
+    await tester.tap(find.byKey(const Key('reps-moins-0-0')));
+    await tester.tap(find.byKey(const Key('reps-moins-0-0')));
+    await tester.pump();
+    expect(tester.widget<Text>(reps(0, 0)).data, '9');
+    // Série normale : saisie directe au tap sur le chiffre.
+    await tester.tap(find.byKey(const Key('reps-valeur-0-1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nombre de répétitions'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('champ-reps')), '14');
+    await tester.tap(find.byKey(const Key('valider-reps')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<Text>(reps(0, 1)).data, '14');
+  });
+
+  testWidgets(
+      'séance en cours: onglets et réglages ne perdent ni état ni timer',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() async => TimerRepos.arreter());
+    await tester.pumpWidget(MaterialApp(
+        home: Coquille(maintenant: DateTime(2026, 12, 18))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-commencer')));
+    await tester.pumpAndSettle();
+    expect(find.text('HAUT 2'), findsOneWidget);
+    // Reps 10 -> 13 sur la première série normale, puis série cochée
+    // et repos lancé : tout doit survivre à la navigation.
+    for (var i = 0; i < 3; i++) {
+      await tester.tap(find.byKey(const Key('reps-plus-0-1')));
+      await tester.pump();
+    }
+    await tester.tap(find.byKey(const Key('serie-check-0-1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('choix-repos-defaut')));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(TimerRepos.actif, isTrue);
+    final finRepos = TimerRepos.fin.value;
+
+    for (final onglet in ['Exercices', 'Calendrier', 'Stats', 'Accueil']) {
+      await tester.tap(find.byKey(Key('nav-$onglet')));
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.text('REPRENDRE'), findsWidgets, reason: onglet);
+      expect(TimerRepos.actif, isTrue, reason: onglet);
+      expect(TimerRepos.fin.value, finRepos, reason: onglet);
+    }
+    // Réglages par-dessus la coquille, retour sans perte.
+    expect(find.byKey(const Key('reprendre-seance')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ouvrir-reglages')));
+    await tester.pumpAndSettle();
+    expect(find.text('RÉGLAGES'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('retour-reglages')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reprendre-seance')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('reprendre-seance')));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(find.text('HAUT 2'), findsOneWidget);
+    final reps = find.descendant(
+        of: find.byKey(const Key('reps-valeur-0-1')),
+        matching: find.byType(Text));
+    expect(tester.widget<Text>(reps).data, '13');
+    expect(TimerRepos.fin.value, finRepos);
+
+    // Fin explicite seulement : annuler garde la séance, confirmer
+    // l'enregistre (reps + série faite persistées) et ferme la live.
+    await tester.tap(find.text('TERMINER'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ANNULER'));
+    await tester.pumpAndSettle();
+    expect(find.text('HAUT 2'), findsOneWidget);
+    await tester.tap(find.text('TERMINER'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('TERMINER ET ENREGISTRER'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reprendre-seance')), findsNothing);
+    expect(find.text('COMMENCER'), findsOneWidget);
+    final sp = await SharedPreferences.getInstance();
+    final etat = sp.getString('etat_v1') ?? '';
+    expect(etat, contains('"reps": 13'));
+    expect(etat, contains('"isCompleted": true'));
+  });
+
+  testWidgets('séance en cours: abandon explicite seulement',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() async => TimerRepos.arreter());
+    await tester.pumpWidget(MaterialApp(
+        home: Coquille(maintenant: DateTime(2026, 12, 18))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav-commencer')));
+    await tester.pumpAndSettle();
+    // Réduire vers l'Accueil ne ferme pas la séance.
+    await tester.tap(find.byKey(const Key('minimiser-seance')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reprendre-seance')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('nav-commencer')));
+    await tester.pumpAndSettle();
+    expect(find.text('HAUT 2'), findsOneWidget);
+    // Abandon : annuler garde, confirmer ferme sans enregistrer.
+    await tester.tap(find.byKey(const Key('menu-seance')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('abandonner-seance')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('ANNULER'));
+    await tester.pumpAndSettle();
+    expect(find.text('HAUT 2'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('menu-seance')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('abandonner-seance')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('confirmer-abandon-seance')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('reprendre-seance')), findsNothing);
+    expect(find.text('COMMENCER'), findsOneWidget);
   });
 }

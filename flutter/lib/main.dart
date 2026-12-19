@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/services.dart'
-    show rootBundle, HapticFeedback, MethodChannel, SystemUiOverlayStyle;
+    show FilteringTextInputFormatter, rootBundle, HapticFeedback, MethodChannel,
+        SystemUiOverlayStyle;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:file_picker/file_picker.dart';
@@ -1633,6 +1634,12 @@ class _CoquilleState extends State<Coquille> {
   final seances = <Seance>[];
   bool _afficherDepart = false;
 
+  /// Séance en cours conservée par la coquille (Arsene, 2026-12-19) :
+  /// elle vit dans l'IndexedStack avec les onglets, donc changer
+  /// d'écran ne l'arrête plus. Seuls Terminer/Abandonner la ferment.
+  Seance? _seanceEnCours;
+  DateTime? _debutSeanceEnCours;
+
   @override
   void initState() {
     super.initState();
@@ -2086,7 +2093,17 @@ class _CoquilleState extends State<Coquille> {
         '${tr('Séance déplacée')} : ${tr(titre)} — ${tr(joursLongs[jourCible - 1])}');
   }
 
+  void _ouvrirSeanceEnCours() {
+    if (_seanceEnCours != null) setState(() => onglet = 4);
+  }
+
   Future<void> _demarrerSeance(Seance modele) async {
+    // Une seule séance live à la fois : relancer rouvre l'existante
+    // au lieu d'en créer une deuxième et de perdre l'état en cours.
+    if (_seanceEnCours != null) {
+      _ouvrirSeanceEnCours();
+      return;
+    }
     final seance = Seance(
         modele.titre,
         DateTime.now(),
@@ -2099,11 +2116,31 @@ class _CoquilleState extends State<Coquille> {
             ]),
         ],
         dureeMin: modele.dureeMin);
-    final finie = await Navigator.push<bool>(
-      context,
-      RouteMuscu(builder: (_) => SeanceLive(seance: seance)),
-    );
-    if (finie == true && mounted) setState(() => seances.insert(0, seance));
+    setState(() {
+      _seanceEnCours = seance;
+      _debutSeanceEnCours = DateTime.now();
+      onglet = 4;
+    });
+  }
+
+  Future<void> _terminerSeanceEnCours() async {
+    final seance = _seanceEnCours;
+    if (seance == null) return;
+    setState(() {
+      seances.insert(0, seance);
+      _seanceEnCours = null;
+      _debutSeanceEnCours = null;
+      onglet = 0;
+    });
+    await _sauverSeancesPerso();
+  }
+
+  void _abandonnerSeanceEnCours() {
+    setState(() {
+      _seanceEnCours = null;
+      _debutSeanceEnCours = null;
+      onglet = 0;
+    });
   }
 
   /// Lancer une suggestion : même flux live que le programme
@@ -2307,7 +2344,9 @@ class _CoquilleState extends State<Coquille> {
       Accueil(
           seances: seances,
           maintenant: widget.maintenant,
-          onDemarrer: _demarrer,
+          seanceEnCours: _seanceEnCours,
+          onReprendre: _ouvrirSeanceEnCours,
+          onDemarrer: _seanceEnCours == null ? _demarrer : _ouvrirSeanceEnCours,
           onNouvelle: () => _nouvelleSeance(),
           onChangerJour: _changerJourSeance,
           onOuvrir: _demarrerSeance,
@@ -2325,28 +2364,34 @@ class _CoquilleState extends State<Coquille> {
           onAjouterSuggestion: _ajouterSuggestion,
           onReglages: _ouvrirReglages),
       Stats(seances: seances, onReglages: _ouvrirReglages),
+      // Page 4 : séance live, gardée montée par l'IndexedStack.
+      if (_seanceEnCours != null)
+        SeanceLive(
+          key: ObjectKey(_seanceEnCours),
+          seance: _seanceEnCours!,
+          debut: _debutSeanceEnCours,
+          onMinimiser: () => setState(() => onglet = 0),
+          onTerminer: _terminerSeanceEnCours,
+          onAbandonner: _abandonnerSeanceEnCours,
+        )
+      else
+        const SizedBox.shrink(),
     ];
-    return Scaffold(
+    return PopScope(
+      // Retour Android pendant une séance : on navigue, on ne perd
+      // rien. Depuis la séance -> Accueil ; depuis un onglet -> séance.
+      canPop: _seanceEnCours == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _seanceEnCours != null) {
+          setState(() => onglet = onglet == 4 ? 0 : 4);
+        }
+      },
+      child: Scaffold(
       body: SafeArea(
         bottom: false,
-        child: AnimatedSwitcher(
-          duration: reduireMotion(context)
-              ? Duration.zero
-              : const Duration(milliseconds: 300),
-          switchInCurve: Curves.easeOutCubic,
-          switchOutCurve: Curves.easeInCubic,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position:
-                  Tween<Offset>(begin: const Offset(0, 0.015), end: Offset.zero)
-                      .animate(animation),
-              child: child,
-            ),
-          ),
-          child: KeyedSubtree(
-              key: ValueKey('onglet-$onglet'), child: pages[onglet]),
-        ),
+        // IndexedStack : chaque onglet et la séance live gardent leur
+        // état (scroll, séries cochées, reps, chrono) en naviguant.
+        child: IndexedStack(index: onglet, children: pages),
       ),
       // Navigation basse (Arsene, 2026-12-18) : Accueil, Exercices |
       // COMMENCER (bouton principal volt surélevé, au centre) |
@@ -2374,7 +2419,7 @@ class _CoquilleState extends State<Coquille> {
               alignment: Alignment.bottomCenter,
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 7),
-                child: Text(tr('COMMENCER'),
+                child: Text(tr(_seanceEnCours == null ? 'COMMENCER' : 'REPRENDRE'),
                     maxLines: 1,
                     style: TextStyle(
                         color: C.voltTexte,
@@ -2388,6 +2433,7 @@ class _CoquilleState extends State<Coquille> {
               'Calendrier', 2),
           _onglet(Icons.bar_chart_outlined, Icons.bar_chart, 'Stats', 3),
         ]),
+      ),
       ),
     );
   }
@@ -2436,9 +2482,14 @@ class _CoquilleState extends State<Coquille> {
   /// un choix sobre les jours de repos.
   Widget _boutonCommencer() {
     final repos = seanceDuJour(widget.maintenant ?? DateTime.now()) == null;
+    final enCours = _seanceEnCours != null;
     return Semantics(
       button: true,
-      label: tr(repos ? 'Choisis une séance' : 'COMMENCER LA SÉANCE'),
+      label: tr(enCours
+          ? 'REPRENDRE LA SÉANCE'
+          : repos
+              ? 'Choisis une séance'
+              : 'COMMENCER LA SÉANCE'),
       child: SizedBox(
         width: 58,
         height: 58,
@@ -2447,12 +2498,16 @@ class _CoquilleState extends State<Coquille> {
           heroTag:
               null, // pas de Hero : évite les doublons au changement de langue
           onPressed: _demarrerCentre,
-          tooltip: tr(repos ? 'Choisis une séance' : 'COMMENCER LA SÉANCE'),
+          tooltip: tr(enCours
+              ? 'REPRENDRE LA SÉANCE'
+              : repos
+                  ? 'Choisis une séance'
+                  : 'COMMENCER LA SÉANCE'),
           backgroundColor: C.volt,
           foregroundColor: C.noirSurVolt,
           elevation: 4,
           shape: const CircleBorder(),
-          child: const Icon(Icons.play_arrow, size: 30),
+          child: Icon(enCours ? Icons.fitness_center : Icons.play_arrow, size: 30),
         ),
       ),
     );
@@ -2473,6 +2528,10 @@ class _CoquilleState extends State<Coquille> {
   /// Centre : séance du jour si prévue, sinon feuille de choix
   /// (programme Haut/Bas ou nouvelle séance).
   Future<void> _demarrerCentre() async {
+    if (_seanceEnCours != null) {
+      _ouvrirSeanceEnCours();
+      return;
+    }
     final titre = seanceDuJour(widget.maintenant ?? DateTime.now());
     if (titre != null) {
       await _demarrer();
@@ -2535,33 +2594,18 @@ class _CoquilleState extends State<Coquille> {
   }
 
   Future<void> _demarrer() async {
+    if (_seanceEnCours != null) {
+      _ouvrirSeanceEnCours();
+      return;
+    }
     final titre = seanceDuJour(widget.maintenant ?? DateTime.now());
     if (titre == null) {
       await _nouvelleSeance();
       return;
     }
-    final modele = seances.where((x) => x.titre == titre).firstOrNull;
-    final seance = modele == null
-        ? seanceProgramme(titre)
-        : Seance(
-            modele.titre,
-            DateTime.now(),
-            [
-              for (final e in modele.exercices)
-                ExerciceSeance(e.def, series: [
-                  for (final x in e.series)
-                    Serie(
-                        reps: x.reps,
-                        poids: x.poids,
-                        echauffement: x.echauffement),
-                ]),
-            ],
-            dureeMin: modele.dureeMin);
-    final finie = await Navigator.push<bool>(
-      context,
-      RouteMuscu(builder: (_) => SeanceLive(seance: seance)),
-    );
-    if (finie == true && mounted) setState(() => seances.insert(0, seance));
+    final modele = seances.where((x) => x.titre == titre).firstOrNull ??
+        seanceProgramme(titre);
+    await _demarrerSeance(modele);
   }
 }
 
@@ -2578,9 +2622,13 @@ class Accueil extends StatelessWidget {
       required this.onLancerSuggestion,
       required this.onAjouterSuggestion,
       required this.onProgrammes,
-      required this.onReglages});
+      required this.onReglages,
+      this.seanceEnCours,
+      this.onReprendre});
   final List<Seance> seances;
   final DateTime? maintenant;
+  final Seance? seanceEnCours;
+  final VoidCallback? onReprendre;
   final VoidCallback onDemarrer;
   final VoidCallback onNouvelle;
   final void Function(String titre, int jourSource) onChangerJour;
@@ -2615,6 +2663,42 @@ class Accueil extends StatelessWidget {
             ],
           ),
         ),
+        if (seanceEnCours != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
+            child: Material(
+              color: C.volt,
+              borderRadius: BorderRadius.circular(4),
+              child: InkWell(
+                key: const Key('reprendre-seance'),
+                onTap: onReprendre,
+                borderRadius: BorderRadius.circular(4),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                  child: Row(children: [
+                    Icon(Icons.play_arrow, color: C.noirSurVolt, size: 24),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '${tr('Séance en cours')} · ${tr(seanceEnCours!.titre)}',
+                        style: TextStyle(
+                            color: C.noirSurVolt,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w900),
+                      ),
+                    ),
+                    Text(tr('REPRENDRE'),
+                        style: TextStyle(
+                            color: C.noirSurVolt,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: .8)),
+                  ]),
+                ),
+              ),
+            ),
+          ),
         // Hero silhouette plein cadre, titre massif par-dessus.
         Stack(
           children: [
@@ -2714,7 +2798,9 @@ class Accueil extends StatelessWidget {
                               fontWeight: FontWeight.w800,
                               letterSpacing: .4),
                         ),
-                        child: Text(tr('COMMENCER LA SÉANCE')),
+                        child: Text(tr(seanceEnCours == null
+                            ? 'COMMENCER LA SÉANCE'
+                            : 'REPRENDRE LA SÉANCE')),
                       ),
                     ),
                   ),
@@ -3657,8 +3743,18 @@ class _VideoSilhouetteState extends State<VideoSilhouette> {
 
 // ---------- Séance en direct : un instrument, pas une affiche ----------
 class SeanceLive extends StatefulWidget {
-  const SeanceLive({super.key, required this.seance});
+  const SeanceLive(
+      {super.key,
+      required this.seance,
+      this.debut,
+      this.onMinimiser,
+      this.onTerminer,
+      this.onAbandonner});
   final Seance seance;
+  final DateTime? debut;
+  final VoidCallback? onMinimiser;
+  final Future<void> Function()? onTerminer;
+  final VoidCallback? onAbandonner;
   @override
   State<SeanceLive> createState() => _SeanceLiveState();
 }
@@ -3667,7 +3763,7 @@ class _SeanceLiveState extends State<SeanceLive> {
   Timer? _timer;
   DateTime? _finRepos; // horodatage : juste même en arrière-plan
   int reposTotal = 90;
-  final _debut = DateTime.now();
+  late final DateTime _debut = widget.debut ?? DateTime.now();
   Timer? _chrono;
 
   int get reposRestant {
@@ -3823,7 +3919,105 @@ class _SeanceLiveState extends State<SeanceLive> {
     );
     if (ok == true && mounted) {
       await TimerRepos.arreter();
-      if (mounted) Navigator.pop(context, true);
+      if (!mounted) return;
+      if (widget.onTerminer != null) {
+        await widget.onTerminer!();
+      } else {
+        Navigator.pop(context, true);
+      }
+    }
+  }
+
+  /// Abandon explicite uniquement : naviguer ne ferme jamais la séance.
+  Future<void> _confirmerAbandonner() async {
+    final ok = await dialogueMuscu<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: C.surface,
+        title: Text(tr('Abandonner la séance ?'),
+            style: TextStyle(color: C.blanc, fontWeight: FontWeight.w800)),
+        content: Text(
+            tr('La séance en cours sera abandonnée sans être enregistrée.'),
+            style: TextStyle(color: C.gris, height: 1.45)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(tr('ANNULER'),
+                style: TextStyle(color: C.gris, fontWeight: FontWeight.w800)),
+          ),
+          FilledButton(
+            key: const Key('confirmer-abandon-seance'),
+            style: FilledButton.styleFrom(
+                backgroundColor: C.volt, foregroundColor: C.noirSurVolt),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(tr('ABANDONNER'),
+                style: const TextStyle(fontWeight: FontWeight.w900)),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      await TimerRepos.arreter();
+      if (!mounted) return;
+      if (widget.onAbandonner != null) {
+        widget.onAbandonner!();
+      } else {
+        Navigator.pop(context, false);
+      }
+    }
+  }
+
+  /// Saisie directe du nombre de reps (tap sur le chiffre), en plus
+  /// des steppers - / + de chaque série.
+  Future<void> _modifierReps(Serie serie) async {
+    final controleur = TextEditingController(text: '${serie.reps}');
+    final valeur = await dialogueMuscu<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: C.surface,
+        title: Text(tr('Nombre de répétitions'),
+            style: TextStyle(color: C.blanc, fontWeight: FontWeight.w800)),
+        content: TextField(
+          key: const Key('champ-reps'),
+          controller: controleur,
+          autofocus: true,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          style: TextStyle(color: C.blanc, fontSize: 22),
+          decoration: InputDecoration(
+            labelText: tr('REPS'),
+            labelStyle: TextStyle(color: C.gris),
+            enabledBorder:
+                UnderlineInputBorder(borderSide: BorderSide(color: C.ligne)),
+            focusedBorder:
+                UnderlineInputBorder(borderSide: BorderSide(color: C.volt)),
+          ),
+          onSubmitted: (v) =>
+              Navigator.pop(context, int.tryParse(v) ?? serie.reps),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(tr('ANNULER'),
+                style: TextStyle(color: C.gris, fontWeight: FontWeight.w800)),
+          ),
+          FilledButton(
+            key: const Key('valider-reps'),
+            style: FilledButton.styleFrom(
+                backgroundColor: C.volt, foregroundColor: C.noirSurVolt),
+            onPressed: () => Navigator.pop(
+                context, int.tryParse(controleur.text) ?? serie.reps),
+            child: Text(tr('VALIDER'),
+                style: const TextStyle(fontWeight: FontWeight.w900)),
+          ),
+        ],
+      ),
+    );
+    // Laisser l'animation de sortie du dialogue se terminer.
+    Future<void>.delayed(
+        const Duration(milliseconds: 400), controleur.dispose);
+    if (valeur != null && mounted) {
+      setState(() => serie.reps = valeur.clamp(1, 999));
     }
   }
 
@@ -3839,6 +4033,13 @@ class _SeanceLiveState extends State<SeanceLive> {
     PaletteMuscu.of(context);
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          key: const Key('minimiser-seance'),
+          tooltip: tr('Réduire la séance'),
+          icon: const Icon(Icons.keyboard_arrow_down),
+          onPressed: widget.onMinimiser ??
+              () => Navigator.maybePop(context),
+        ),
         title: Text(tr(widget.seance.titre).toUpperCase(),
             style: const TextStyle(
                 fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: .5)),
@@ -3858,6 +4059,22 @@ class _SeanceLiveState extends State<SeanceLive> {
                     fontWeight: FontWeight.w800,
                     letterSpacing: .5)),
           ),
+          PopupMenuButton<String>(
+            key: const Key('menu-seance'),
+            color: C.surface,
+            icon: Icon(Icons.more_vert, color: C.gris),
+            onSelected: (v) {
+              if (v == 'abandonner') _confirmerAbandonner();
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                key: const Key('abandonner-seance'),
+                value: 'abandonner',
+                child: Text(tr('Abandonner la séance'),
+                    style: TextStyle(color: C.blanc)),
+              ),
+            ],
+          ),
         ],
       ),
       body: ListView(
@@ -3867,7 +4084,7 @@ class _SeanceLiveState extends State<SeanceLive> {
             EntreeAnimee(
                 delaiMs: (i > 4 ? 4 : i) * 60,
                 dy: 16,
-                child: _blocExercice(widget.seance.exercices[i])),
+                child: _blocExercice(widget.seance.exercices[i], i)),
         ],
       ),
       // Repos : barre de presets. Dès qu'on lance (défaut/preset/perso
@@ -3911,12 +4128,12 @@ class _SeanceLiveState extends State<SeanceLive> {
     );
   }
 
-  Widget _blocExercice(ExerciceSeance ex) {
+  Widget _blocExercice(ExerciceSeance ex, int exIndex) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 26, 20, 12),
+          padding: const EdgeInsets.fromLTRB(16, 26, 16, 12),
           child: Row(
             children: [
               Expanded(
@@ -3936,23 +4153,29 @@ class _SeanceLiveState extends State<SeanceLive> {
         ),
         // En-tête du tableau, façon Hevy/Strong.
         Padding(
-          padding: EdgeInsets.symmetric(horizontal: 20),
+          padding: EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
-              SizedBox(width: 44, child: Text(tr('SÉRIE'), style: _label)),
+              SizedBox(width: 40, child: Text(tr('SÉRIE'), style: _label)),
               Expanded(child: Text(tr('PRÉCÉDENT'), style: _label)),
-              SizedBox(width: 86, child: Text(tr('KG'), style: _label)),
-              SizedBox(width: 52, child: Text(tr('REPS'), style: _label)),
-              SizedBox(width: 40),
+              SizedBox(width: 82, child: Text(tr('KG'), style: _label)),
+              SizedBox(
+                  width: 82,
+                  child: Text(tr('REPS'),
+                      textAlign: TextAlign.center, style: _label)),
+              SizedBox(width: 36),
             ],
           ),
         ),
         const SizedBox(height: 6),
-        for (var i = 0; i < ex.series.length; i++) _ligneSerie(ex, i),
+        for (var i = 0; i < ex.series.length; i++)
+          _ligneSerie(ex, exIndex, i),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
           child: TextButton(
-            onPressed: () => setState(() => ex.series.add(Serie())),
+            onPressed: () => setState(() => ex.series.add(Serie(
+                    reps: ex.series.lastOrNull?.reps ?? 10,
+                    poids: ex.series.lastOrNull?.poids ?? 20))),
             style: TextButton.styleFrom(
                 foregroundColor: C.gris, padding: EdgeInsets.zero),
             child: Text(tr('+ AJOUTER UNE SÉRIE'),
@@ -3966,16 +4189,16 @@ class _SeanceLiveState extends State<SeanceLive> {
     );
   }
 
-  Widget _ligneSerie(ExerciceSeance ex, int i) {
+  Widget _ligneSerie(ExerciceSeance ex, int exIndex, int i) {
     final s = ex.series[i];
     final num = s.echauffement ? tr('É') : '$i';
     return Container(
       color: s.faite ? C.surface : Colors.transparent,
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Row(
         children: [
           SizedBox(
-            width: 44,
+            width: 40,
             child: Text(num,
                 style: TextStyle(
                     color: s.echauffement ? C.grisFonce : C.blanc,
@@ -3990,7 +4213,7 @@ class _SeanceLiveState extends State<SeanceLive> {
                     fontFeatures: [FontFeature.tabularFigures()])),
           ),
           SizedBox(
-            width: 86,
+            width: 82,
             child: Row(
               children: [
                 _pas(Icons.remove,
@@ -4009,18 +4232,55 @@ class _SeanceLiveState extends State<SeanceLive> {
             ),
           ),
           SizedBox(
-            width: 52,
-            child: Text(tr('${s.reps}'),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: C.blanc,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    fontFeatures: [FontFeature.tabularFigures()])),
+            width: 82,
+            child: Row(
+              children: [
+                _pas(
+                  Icons.remove,
+                  () => setState(
+                      () => s.reps = math.max(1, s.reps - 1)),
+                  cle: Key('reps-moins-$exIndex-$i'),
+                  label: tr('Diminuer les répétitions'),
+                ),
+                Expanded(
+                  child: Semantics(
+                    button: true,
+                    label: tr('Modifier les répétitions'),
+                    child: GestureDetector(
+                      key: Key('reps-valeur-$exIndex-$i'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => _modifierReps(s),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Text('${s.reps}',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                color: C.blanc,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w700,
+                                decoration: TextDecoration.underline,
+                                decorationColor: C.grisFonce,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ])),
+                      ),
+                    ),
+                  ),
+                ),
+                _pas(
+                  Icons.add,
+                  () => setState(
+                      () => s.reps = math.min(999, s.reps + 1)),
+                  cle: Key('reps-plus-$exIndex-$i'),
+                  label: tr('Augmenter les répétitions'),
+                ),
+              ],
+            ),
           ),
           SizedBox(
-            width: 40,
+            width: 36,
             child: GestureDetector(
+              key: Key('serie-check-$exIndex-$i'),
               onTap: () {
                 setState(() => s.faite = !s.faite);
                 // Echauffement compris : cocher ouvre le choix du repos,
@@ -4046,9 +4306,21 @@ class _SeanceLiveState extends State<SeanceLive> {
     );
   }
 
-  Widget _pas(IconData icone, VoidCallback onTap) => GestureDetector(
-        onTap: onTap,
-        child: Icon(icone, color: C.grisFonce, size: 18),
+  Widget _pas(IconData icone, VoidCallback onTap,
+          {Key? cle, String? label}) =>
+      Semantics(
+        button: true,
+        label: label,
+        child: GestureDetector(
+          key: cle,
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: SizedBox(
+            width: 24,
+            height: 36,
+            child: Icon(icone, color: C.grisFonce, size: 18),
+          ),
+        ),
       );
 }
 
