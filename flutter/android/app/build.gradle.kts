@@ -1,3 +1,6 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -5,25 +8,15 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Signature release (préparée 2026-12-19) : clé normale lue depuis
-// android/key.properties (jamais versionné) ou variables CI
-// KEYSTORE_PATH / KEYSTORE_PASSWORD / KEY_ALIAS / KEY_PASSWORD.
-// Sans clé : fallback signature debug (alpha actuelle). Aucune clé,
-// aucun mot de passe dans le repo. Voir SIGNATURE.md.
-val keyProperties = java.util.Properties()
-val keyPropertiesFile = rootProject.file("key.properties")
-if (keyPropertiesFile.exists()) {
-    keyProperties.load(java.io.FileInputStream(keyPropertiesFile))
+// Signature release (préparée 2026-12-19, pattern officiel Flutter) :
+// clé normale lue depuis android/key.properties (jamais versionné ;
+// en CI, le workflow l'écrit depuis les secrets). Sans ce fichier :
+// fallback signature debug (alpha actuelle). Voir SIGNATURE.md.
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
-val keystorePath: String? =
-    keyProperties.getProperty("storeFile") ?: System.getenv("KEYSTORE_PATH")
-val keystorePassword: String? =
-    keyProperties.getProperty("storePassword") ?: System.getenv("KEYSTORE_PASSWORD")
-val releaseKeyAlias: String? =
-    keyProperties.getProperty("keyAlias") ?: System.getenv("KEY_ALIAS")
-val releaseKeyPassword: String? =
-    keyProperties.getProperty("keyPassword") ?: System.getenv("KEY_PASSWORD")
-val hasReleaseKey = keystorePath?.let { file(it).exists() } ?: false
 
 android {
     namespace = "com.arsene.muscuapp"
@@ -46,19 +39,20 @@ android {
     }
 
     signingConfigs {
-        if (hasReleaseKey) {
-            create("release") {
-                storeFile = file(keystorePath!!)
-                storePassword = keystorePassword
-                keyAlias = releaseKeyAlias
-                keyPassword = releaseKeyPassword
-            }
+        create("release") {
+            keyAlias = keystoreProperties["keyAlias"] as String?
+            keyPassword = keystoreProperties["keyPassword"] as String?
+            storeFile = keystoreProperties["storeFile"]?.let { file(it as String) }
+            storePassword = keystoreProperties["storePassword"] as String?
         }
     }
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName(
-                if (hasReleaseKey) "release" else "debug")
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }
