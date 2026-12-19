@@ -15,9 +15,14 @@ val keyPropertiesFile = rootProject.file("key.properties")
 if (keyPropertiesFile.exists()) {
     keyProperties.load(java.io.FileInputStream(keyPropertiesFile))
 }
-fun secret(nom: String, env: String): String? =
-    keyProperties.getProperty(nom) ?: System.getenv(env)
-val keystorePath = secret("storeFile", "KEYSTORE_PATH")
+val keystorePath: String? =
+    keyProperties.getProperty("storeFile") ?: System.getenv("KEYSTORE_PATH")
+val keystorePassword: String? =
+    keyProperties.getProperty("storePassword") ?: System.getenv("KEYSTORE_PASSWORD")
+val releaseKeyAlias: String? =
+    keyProperties.getProperty("keyAlias") ?: System.getenv("KEY_ALIAS")
+val releaseKeyPassword: String? =
+    keyProperties.getProperty("keyPassword") ?: System.getenv("KEY_PASSWORD")
 val hasReleaseKey = keystorePath?.let { file(it).exists() } ?: false
 
 android {
@@ -51,9 +56,9 @@ android {
         if (hasReleaseKey) {
             create("release") {
                 storeFile = file(keystorePath!!)
-                storePassword = secret("storePassword", "KEYSTORE_PASSWORD")
-                keyAlias = secret("keyAlias", "KEY_ALIAS")
-                keyPassword = secret("keyPassword", "KEY_PASSWORD")
+                storePassword = keystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
