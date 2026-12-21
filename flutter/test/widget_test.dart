@@ -3,6 +3,52 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:muscuapp/main.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+
+FloatingActionButton boutonCentral(WidgetTester tester) =>
+    tester.widget<FloatingActionButton>(find.byKey(const Key('nav-commencer')));
+
+void expectBoutonRepos(WidgetTester tester) {
+  final bouton = boutonCentral(tester);
+  expect(bouton.backgroundColor, C.volt);
+  expect(bouton.foregroundColor, C.noirSurVolt);
+  expect((bouton.shape! as CircleBorder).side, BorderSide.none);
+  expect(find.byIcon(Icons.play_arrow), findsWidgets);
+  expect(find.byKey(const Key('indicateur-seance-en-cours')), findsNothing);
+  final label = tester.widget<Text>(find.byKey(const Key('nav-commencer-label')));
+  expect(label.data, 'COMMENCER');
+  expect(label.style?.color, C.voltTexte);
+}
+
+void expectBoutonSeanceEnCours(WidgetTester tester) {
+  final bouton = boutonCentral(tester);
+  expect(bouton.backgroundColor, const Color(0xFF5B21B6));
+  expect(bouton.foregroundColor, Colors.white);
+  final side = (bouton.shape! as CircleBorder).side;
+  expect(side.color, const Color(0xFF8B5CF6));
+  expect(side.width, 3);
+  expect(find.byIcon(Icons.fitness_center), findsOneWidget);
+  final point = tester.widget<Container>(
+      find.byKey(const Key('indicateur-seance-en-cours')));
+  final decoration = point.decoration! as BoxDecoration;
+  expect(decoration.color, C.volt);
+  expect(decoration.shape, BoxShape.circle);
+  expect((decoration.border! as Border).top.color, C.noirSurVolt);
+  expect((decoration.border! as Border).top.width, 3);
+  final label = tester.widget<Text>(find.byKey(const Key('nav-commencer-label')));
+  expect(label.data, 'REPRENDRE');
+  expect(label.style?.color, C.violetTexte);
+}
+
+/// Le point de séance pulse en continu dans l'app réelle : les
+/// tests qui naviguent pendant une séance tournent en motion
+/// réduite pour pouvoir pumpAndSettle. Le pulse lui-même est
+/// couvert par un test dédié avec animations activées.
+void motionReduitePourTest(WidgetTester tester) {
+  tester.platformDispatcher.accessibilityFeaturesTestValue =
+      const FakeAccessibilityFeatures(disableAnimations: true);
+  addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+}
+
 void main() {
   setUp(() {
     // État global remis à zéro : les tests jours/thème mutent
@@ -33,6 +79,7 @@ void main() {
 
   testWidgets('nav centrale: lance la séance du jour (vendredi Haut 2)',
       (tester) async {
+    motionReduitePourTest(tester);
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(390, 1600);
     tester.view.devicePixelRatio = 1;
@@ -54,6 +101,7 @@ void main() {
 
   testWidgets('nav centrale jour de repos: choix sobre puis lancement',
       (tester) async {
+    motionReduitePourTest(tester);
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(390, 1600);
     tester.view.devicePixelRatio = 1;
@@ -212,6 +260,7 @@ void main() {
 
   testWidgets('suggestions sur Accueil: lancer Push ouvre la séance live',
       (tester) async {
+    motionReduitePourTest(tester);
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(390, 1600);
     tester.view.devicePixelRatio = 1;
@@ -526,7 +575,11 @@ void main() {
 
   testWidgets('cocher série: choix repos preset puis bulle déplaçable',
       (tester) async {
+    motionReduitePourTest(tester);
     SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     addTearDown(() async {
       await TimerRepos.arreter();
       ReglagesRepos.choixAvantLancement = true;
@@ -535,7 +588,8 @@ void main() {
     });
     ReglagesRepos.choixAvantLancement = true;
     ReglagesRepos.presets = [30, 120, 180];
-    await tester.pumpWidget(const MuscuApp());
+    await tester.pumpWidget(MuscuApp(maintenant: DateTime(2026, 12, 18)));
+    // vendredi Haut 2, quel que soit le jour du test
     await tester.pumpAndSettle();
     // Lancer la séance du jour via le bouton central.
     await tester.tap(find.byKey(const Key('nav-commencer')));
@@ -573,9 +627,14 @@ void main() {
   });
 
   testWidgets('cocher série: sans repos ne lance rien', (tester) async {
+    motionReduitePourTest(tester);
     SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     addTearDown(() async => TimerRepos.arreter());
-    await tester.pumpWidget(const MuscuApp());
+    await tester.pumpWidget(MuscuApp(maintenant: DateTime(2026, 12, 18)));
+    // vendredi Haut 2, quel que soit le jour du test
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('nav-commencer')));
     await tester.pumpAndSettle();
@@ -785,6 +844,7 @@ void main() {
 
   testWidgets('reps: steppers et saisie directe, échauffement inclus',
       (tester) async {
+    motionReduitePourTest(tester);
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(390, 1600);
     tester.view.devicePixelRatio = 1;
@@ -815,11 +875,14 @@ void main() {
     await tester.tap(find.byKey(const Key('valider-reps')));
     await tester.pumpAndSettle();
     expect(tester.widget<Text>(reps(0, 1)).data, '14');
+    // Laisser partir le dispose différé du contrôleur du dialogue.
+    await tester.pump(const Duration(milliseconds: 450));
   });
 
   testWidgets(
       'séance en cours: onglets et réglages ne perdent ni état ni timer',
       (tester) async {
+    motionReduitePourTest(tester);
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(390, 1600);
     tester.view.devicePixelRatio = 1;
@@ -831,6 +894,7 @@ void main() {
     await tester.tap(find.byKey(const Key('nav-commencer')));
     await tester.pumpAndSettle();
     expect(find.text('HAUT 2'), findsOneWidget);
+    expectBoutonSeanceEnCours(tester);
     // Reps 10 -> 13 sur la première série normale, puis série cochée
     // et repos lancé : tout doit survivre à la navigation.
     for (var i = 0; i < 3; i++) {
@@ -848,6 +912,7 @@ void main() {
       await tester.tap(find.byKey(Key('nav-$onglet')));
       await tester.pump(const Duration(milliseconds: 350));
       expect(find.text('REPRENDRE'), findsWidgets, reason: onglet);
+      expectBoutonSeanceEnCours(tester);
       expect(TimerRepos.actif, isTrue, reason: onglet);
       expect(TimerRepos.fin.value, finRepos, reason: onglet);
     }
@@ -882,6 +947,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('reprendre-seance')), findsNothing);
     expect(find.text('COMMENCER'), findsOneWidget);
+    expectBoutonRepos(tester);
     final sp = await SharedPreferences.getInstance();
     final etat = sp.getString('etat_v1') ?? '';
     expect(etat, contains('"reps": 13'));
@@ -890,6 +956,7 @@ void main() {
 
   testWidgets('séance en cours: abandon explicite seulement',
       (tester) async {
+    motionReduitePourTest(tester);
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(390, 1600);
     tester.view.devicePixelRatio = 1;
@@ -907,6 +974,7 @@ void main() {
     await tester.tap(find.byKey(const Key('nav-commencer')));
     await tester.pumpAndSettle();
     expect(find.text('HAUT 2'), findsOneWidget);
+    expectBoutonSeanceEnCours(tester);
     // Abandon : annuler garde, confirmer ferme sans enregistrer.
     await tester.tap(find.byKey(const Key('menu-seance')));
     await tester.pumpAndSettle();
@@ -923,5 +991,83 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('reprendre-seance')), findsNothing);
     expect(find.text('COMMENCER'), findsOneWidget);
+    expectBoutonRepos(tester);
+  });
+
+  testWidgets(
+      'indicateur violet: pulse, navigation, retour volt après terminer',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // Animations réactivées pour ce seul test : pas de
+    // pumpAndSettle tant que le point pulse.
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: false);
+    await tester.pumpWidget(MaterialApp(
+        home: Coquille(maintenant: DateTime(2026, 12, 18))));
+    await tester.pump(const Duration(milliseconds: 600));
+    expectBoutonRepos(tester);
+
+    await tester.tap(find.byKey(const Key('nav-commencer')));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('HAUT 2'), findsOneWidget);
+    expectBoutonSeanceEnCours(tester);
+
+    double echellePoint() => tester
+        .widget<Transform>(find.byKey(const Key('indicateur-seance-pulse')))
+        .transform
+        .storage[0];
+
+    double opacitePoint() => tester
+        .widget<Opacity>(find.byKey(const Key('indicateur-seance-opacite')))
+        .opacity;
+    final echelle1 = echellePoint();
+    final opacite1 = opacitePoint();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(echellePoint(), isNot(closeTo(echelle1, .001)));
+    expect(opacitePoint(), isNot(closeTo(opacite1, .001)));
+
+    for (final onglet in ['Exercices', 'Calendrier', 'Stats', 'Accueil']) {
+      await tester.tap(find.byKey(Key('nav-$onglet')));
+      await tester.pump(const Duration(milliseconds: 350));
+      expectBoutonSeanceEnCours(tester);
+    }
+    expect(find.byKey(const Key('reprendre-seance')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('nav-commencer')));
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('TERMINER'));
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.tap(find.text('TERMINER ET ENREGISTRER'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expectBoutonRepos(tester);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('indicateur violet: statique en motion réduite, thème clair',
+      (tester) async {
+    motionReduitePourTest(tester);
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    C.clair = true;
+    await tester.pumpWidget(MaterialApp(
+        home: Coquille(maintenant: DateTime(2026, 12, 18))));
+    await tester.pumpAndSettle();
+    expectBoutonRepos(tester);
+    await tester.tap(find.byKey(const Key('nav-commencer')));
+    await tester.pumpAndSettle();
+    expectBoutonSeanceEnCours(tester);
+    // Libellé violet foncé sur fond clair (contraste), point statique :
+    // aucun Transform/Opacity d'animation autour du point.
+    final label =
+        tester.widget<Text>(find.byKey(const Key('nav-commencer-label')));
+    expect(label.style?.color, const Color(0xFF5B21B6));
+    expect(find.byKey(const Key('indicateur-seance-pulse')), findsNothing);
+    expect(find.byKey(const Key('indicateur-seance-opacite')), findsNothing);
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 }

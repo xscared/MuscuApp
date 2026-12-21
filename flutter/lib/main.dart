@@ -54,6 +54,12 @@ abstract final class C {
   static Color get voltTexte =>
       clair ? const Color(0xFF4E7A00) : const Color(0xFFD4FF3F);
   static const noirSurVolt = Color(0xFF0A0A0A);
+  // Séance en cours (validé par Arsene le 2026-12-21 après aperçu) :
+  // bouton central violet foncé, anneau violet clair, point volt.
+  static const violetSeance = Color(0xFF5B21B6);
+  static const violetAnneau = Color(0xFF8B5CF6);
+  static Color get violetTexte =>
+      clair ? const Color(0xFF5B21B6) : const Color(0xFFC4B5FD);
   static const blancSurImage = Color(0xFFFFFFFF);
   static const grisSurImage = Color(0xFFBDBDBD);
 }
@@ -119,6 +125,74 @@ class PaletteMuscu extends InheritedWidget {
 /// « réduire les animations » (MediaQuery.disableAnimations).
 bool reduireMotion(BuildContext context) =>
     MediaQuery.disableAnimationsOf(context);
+
+/// Point volt du bouton central pendant une séance : pulse doucement
+/// (échelle + opacité) pour signaler que la séance tourne toujours,
+/// même depuis un autre onglet. Statique si les animations sont
+/// réduites/désactivées.
+class PointSeanceEnCours extends StatefulWidget {
+  const PointSeanceEnCours({super.key});
+
+  @override
+  State<PointSeanceEnCours> createState() => _PointSeanceEnCoursState();
+}
+
+class _PointSeanceEnCoursState extends State<PointSeanceEnCours>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 575),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (reduireMotion(context)) {
+      _c.stop();
+      _c.value = 1;
+    } else if (!_c.isAnimating) {
+      _c.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduit = reduireMotion(context);
+    final point = Container(
+      key: const Key('indicateur-seance-en-cours'),
+      width: 14,
+      height: 14,
+      decoration: BoxDecoration(
+        color: C.volt,
+        shape: BoxShape.circle,
+        border: Border.all(color: C.noirSurVolt, width: 3),
+      ),
+    );
+    if (reduit) return point;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, child) {
+        final t = Curves.easeInOut.transform(_c.value);
+        return Opacity(
+          key: const Key('indicateur-seance-opacite'),
+          opacity: .65 + .35 * t,
+          child: Transform.scale(
+            key: const Key('indicateur-seance-pulse'),
+            scale: .78 + .40 * t,
+            child: child,
+          ),
+        );
+      },
+      child: point,
+    );
+  }
+}
 
 /// Entrée douce : fondu + montée (+ léger scale optionnel), avec
 /// délai pour les cascades. Ne rejoue pas aux rebuilds.
@@ -810,7 +884,9 @@ ThemeData _themeMuscu(bool clair) {
 }
 
 class MuscuApp extends StatefulWidget {
-  const MuscuApp({super.key});
+  const MuscuApp({super.key, this.maintenant});
+  // Injecté par les tests pour fixer le jour de séance ; null en prod.
+  final DateTime? maintenant;
   @override
   State<MuscuApp> createState() => _MuscuAppState();
 }
@@ -877,7 +953,9 @@ class _MuscuAppState extends State<MuscuApp> with WidgetsBindingObserver {
                 ),
                 child: Langue.premierLancement
                     ? ChoixLangue(key: ValueKey('langue-$code'))
-                    : Coquille(key: ValueKey('app-$code')),
+                    : Coquille(
+                        key: ValueKey('app-$code'),
+                        maintenant: widget.maintenant),
               ),
             ),
           ),
@@ -2420,9 +2498,12 @@ class _CoquilleState extends State<Coquille> {
               child: Padding(
                 padding: const EdgeInsets.only(bottom: 7),
                 child: Text(tr(_seanceEnCours == null ? 'COMMENCER' : 'REPRENDRE'),
+                    key: const Key('nav-commencer-label'),
                     maxLines: 1,
                     style: TextStyle(
-                        color: C.voltTexte,
+                        color: _seanceEnCours == null
+                            ? C.voltTexte
+                            : C.violetTexte,
                         fontSize: 10,
                         fontWeight: FontWeight.w900,
                         letterSpacing: .6)),
@@ -2503,11 +2584,28 @@ class _CoquilleState extends State<Coquille> {
               : repos
                   ? 'Choisis une séance'
                   : 'COMMENCER LA SÉANCE'),
-          backgroundColor: C.volt,
-          foregroundColor: C.noirSurVolt,
+          backgroundColor: enCours ? C.violetSeance : C.volt,
+          foregroundColor: enCours ? Colors.white : C.noirSurVolt,
           elevation: 4,
-          shape: const CircleBorder(),
-          child: Icon(enCours ? Icons.fitness_center : Icons.play_arrow, size: 30),
+          shape: CircleBorder(
+            side: enCours
+                ? const BorderSide(color: C.violetAnneau, width: 3)
+                : BorderSide.none,
+          ),
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              Icon(enCours ? Icons.fitness_center : Icons.play_arrow,
+                  size: 30),
+              if (enCours)
+                const Positioned(
+                  top: -11,
+                  right: -11,
+                  child: PointSeanceEnCours(),
+                ),
+            ],
+          ),
         ),
       ),
     );
